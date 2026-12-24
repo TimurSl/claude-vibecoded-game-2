@@ -2,35 +2,28 @@
 export const W = 240, H = 160;               // размер листа в «шагах»
 export const MEADOW = 0, WATER = 1, MOUNT = 2, FOREST = 3;
 
+// Чем Картограф действует. forest нужен только при рождении острова.
 export const TOOLS = {
-  mount:  { r: 4.6, cost: 1.1,   key: 1, type: MOUNT },
-  river:  { r: 3.0, cost: 0.7,   key: 2, type: WATER },
-  forest: { r: 5.4, cost: 0.72,    key: 3, type: FOREST },
-  road:   { r: 1.9, cost: 0.36, key: 4 },
-  fire:   { r: 1.0, cost: 15, key: 5, stamp: true },
-  erase:  { r: 5.0, cost: 0.42,  key: 6 },
+  strike: { r: 2.7, cost: 18, key: 1, stamp: true },        // укол пером: убивает всех, кто под ним
+  stomp:  { r: 26,  cost: 13, key: 2, stamp: true },        // удар кулаком: зверьё замирает, люди запаздывают
+  mount:  { r: 4.6, cost: 1.0, key: 3, type: MOUNT },
+  river:  { r: 3.0, cost: 0.7, key: 4, type: WATER },
+  erase:  { r: 5.0, cost: 0.4, key: 5 },
+  forest: { r: 5.4, cost: 1, type: FOREST, gen: true },
 };
-export const TOOL_IDS = Object.keys(TOOLS);
+export const TOOL_IDS = ['strike', 'stomp', 'mount', 'river', 'erase'];
 
-export const INK_MAX = 100, INK_REGEN = 2.7, INK_POT = 32;
-export const HP = 3;
-export const SPEED = 7.5;
-export const VIEW = 25;                       // дальше путник видит только чистый лист
-export const FIRE_LIFE = 55, FIRE_SAFE = 11, FIRE_HEAL = 6;
-export const ALTAR_R = 6;
-export const CROW_CD = 2.4;
+export const INK_MAX = 100, INK_REGEN = 2.4, INK_SOUL = 30, INK_WRONG = 10;
+export const AIM_T = .75, RAISE_T = .7, STRIKE_CD = 1.1, WRONG_CD = 4.5, STOMP_CD = 6;
+export const WALK = 6.3, RUN = 10.2;          // зверь никогда не бегает просто так
+export const VIEW = 27;                      // дальше зверь видит только чистый лист
+export const HOLD = 1.8;                     // сколько стоять у кристалла и у алтаря
+export const ALTAR_R = 6.5, GRAB_R = 3.2, PORTAL_R = 4.6;
+export const CRYSTALS = 5, CROWD = 6;        // зверей каждого вида
 
 export const HEROES = ['fox', 'badger', 'hare', 'toad', 'hedgehog'];
-export const HERO_NAMES = { fox: 'Фёкла', badger: 'Пахом', hare: 'Тимоха', toad: 'Клава', hedgehog: 'Емельян' };
-
-// Чего зверь боится, решает остров (makeWorld → fear): каждый раз по-новому. Всё остальное он проходит насквозь.
-export const FEARS = ['river', 'forest', 'fire', 'mount'];
-export const FEAR_TYPE = { river: WATER, forest: FOREST, mount: MOUNT, fire: -1 };
-export const BEASTS = {
-  bear:  { sight: 20, speed: 6.5, charge: 9.2, reach: 3.6, wind: .5 },
-  heron: { sight: 23, speed: 7.0, charge: 8.6, reach: 5.0, wind: .55 },
-  wolf:  { sight: 21, speed: 7.7, charge: 8.8, reach: 3.0, wind: .35 },
-};
+export const KINDS = [...HEROES, 'bear', 'heron', 'wolf'];
+export const NAMES = ['Фёкла', 'Пахом', 'Тимоха', 'Клава', 'Емельян', 'Глаша', 'Кузьма', 'Марфа'];
 export const LANDMARKS = ['whale', 'mill', 'head', 'ship', 'oak', 'teapot', 'bell', 'shrooms'];
 export const SIGNS = 16;                       // четыре семейства по четыре похожих знака
 

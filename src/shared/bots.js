@@ -1,89 +1,66 @@
-// Боты: путники ходят по дорогам и шлют воронов с картинками, картограф-бот эти картинки читает.
-import { W, H, WATER, MOUNT, FOREST, TOOLS, SPEED, clamp, dist } from './const.js';
+// Звери и боты. Зверь ходит так, будто им тоже управляют с клавиатуры: восемь направлений, остановки, виляния.
+import { W, H, WATER, MOUNT, FOREST, WALK, RUN, TOOLS, HOLD, clamp, dist } from './const.js';
 import { findPath, coarse } from './land.js';
 
+const rnd = (a, b) => a + Math.random() * (b - a), Q = Math.PI / 4;
+export function herd(e) { return Object.assign(e, { t: rnd(0, 5), path: null, pi: 0, th: 0, ang: 0, vx: 0, vz: 0, fz: 0, fd: 0, pn: 0, pd: 0, jam: 0 }); }
+const cost = room => { const L = room.land(), p = room.g.p + .03; return coarse(L, (t, rd, k) => L.fall[k] < p ? 6 : t === MOUNT ? 0 : t === WATER ? 3.2 : t === FOREST ? .95 : 1); };
+export function goTo(room, e, x, z) { const r = findPath(room.land(), e.x, e.z, clamp(x, 3, W - 3), clamp(z, 3, H - 3), cost(room), 4200); e.path = r.path; e.pi = Math.min(1, r.path.length - 1); e.th = 0; return r.ok; }
 
-export function walkerBrain(room, me) {
-  const seen = new Set(), M = { kind: 'walker', goal: null, path: null, pi: 0, rp: 0, idle: 1 + Math.random() * 2, roadT: -1, talk: 3 + Math.random() * 3, cried: {} };
-  const g = () => room.g, L = () => room.g.w.land;
-  const say = (t, cd = 7, b = null) => { if (M.talk > 0 || me.sayT > 0) return false; room.crow(me, { t, b }); M.talk = cd + Math.random() * 3; return true; };
-  const near = () => { let b = null, d = 20; for (const m of g().w.marks) { const q = dist(m.x, m.z, me.x, me.z); if (q < d) { d = q; b = m; } } return b; };
-  const cost = coarseCost(room);
-  const go = (x, z, why) => { const r = findPath(L(), me.x, me.z, x, z, cost(), 5200); M.goal = { x, z, why }; M.path = r.path; M.pi = 1; M.ok = r.ok; return r; };
+/** Шаг по пути рывками по 45°. Возвращает true, когда пришёл. */
+export function gait(room, e, dt, v = WALK, sloppy = .16) {
+  const P = e.path; if (!P || !P.length) { stop(room, e, dt); return true; } while (e.pi < P.length && dist(e.x, e.z, ...P[e.pi]) < 2) e.pi++; if (e.pi >= P.length) { e.path = null; stop(room, e, dt); return true; }
+  if ((e.th -= dt) <= 0) { const [x, z] = P[Math.min(P.length - 1, e.pi + 2)]; e.ang = Math.round(Math.atan2(z - e.z, x - e.x) / Q) * Q; if (Math.random() < sloppy) e.ang += Math.random() < .5 ? Q : -Q; e.th = rnd(.16, .55); }
+  push(room, e, Math.cos(e.ang) * v, Math.sin(e.ang) * v, dt); e.mv = v > WALK + .5 ? 2 : 1; return false;
+}
+function push(room, e, tx, tz, dt) { e.vx += (tx - e.vx) * Math.min(1, dt * 14); e.vz += (tz - e.vz) * Math.min(1, dt * 14); const x = e.x, z = e.z; room.land().walk(e, e.vx, e.vz, dt); if (Math.abs(e.vx) > 1.2) e.dir = e.vx > 0 ? 1 : -1; if (dist(x, z, e.x, e.z) < dt * .9 && Math.hypot(tx, tz) > 1) { e.jam += dt; if (e.jam > .5) { e.jam = 0; e.ang += rnd(-2, 2); e.th = .4; e.pi++; } } else e.jam = 0; }
+function stop(room, e, dt) { e.mv = 0; if (Math.abs(e.vx) + Math.abs(e.vz) > .2) push(room, e, 0, 0, dt); }
+
+/** Обычный зверь: от места к месту, постоял, пошёл дальше. */
+export function wander(room, e, dt) {
+  const g = room.g, L = room.land();
+  if (e.fd > 0 && (e.fd -= dt) <= 0) e.fz = rnd(1.5, 2.5);
+  if (e.pn > 0) { if (e.pd > 0) { e.pd -= dt; stop(room, e, dt); return; } e.pn -= dt; if ((e.th -= dt) <= 0) { e.ang = Math.round((Math.atan2(e.z - e.pz, e.x - e.px) + rnd(-.6, .6)) / Q) * Q; e.th = rnd(.2, .5); } push(room, e, Math.cos(e.ang) * RUN * .94, Math.sin(e.ang) * RUN * .94, dt); e.mv = 2; e.path = null; e.t = rnd(.4, 2.5); return; }
+  if (e.fz > 0) { e.fz -= dt; stop(room, e, dt); return; }
+  if (L.inBlot(e.x, e.z, g.p + .04)) { if (!e.flee) { e.flee = true; goTo(room, e, g.w.core.x + rnd(-14, 14), g.w.core.z + rnd(-12, 12)); } if (gait(room, e, dt)) e.flee = false; return; } e.flee = false;
+  if (e.path) { if (Math.random() < dt * .07) { e.rest = rnd(.4, 1.6); } if (e.rest > 0) { e.rest -= dt; stop(room, e, dt); return; } if (gait(room, e, dt)) e.t = rnd(1.2, 7); return; }
+  stop(room, e, dt); if ((e.t -= dt) > 0) return;
+  let q = null; for (let i = 0; i < 12; i++) { const c = g.w.places[Math.random() * g.w.places.length | 0], d = dist(c.x, c.z, e.x, e.z); if (d > 8 && d < 85 && !L.inBlot(c.x, c.z, g.p + .08)) { q = c; break; } } if (!q) q = { x: g.w.core.x, z: g.w.core.z };
+  if (Math.random() < .3) q = { x: e.x + rnd(-15, 15), z: e.z + rnd(-13, 13) }; goTo(room, e, q.x + rnd(-6, 6), q.z + rnd(-5, 5)); e.t = 1;
+}
+
+/** Бот-душа: притворяется, но иногда срывается. */
+export function soulBrain(room, me) {
+  const M = { kind: 'soul', wait: rnd(1, 4), fr: 0, frd: 0, run: 0, goal: null };
+  M.sense = (tool, x, z) => { const e = me.ent; if (!e) return; const d = dist(e.x, e.z, x, z); if (tool === 'stomp' && d < TOOLS.stomp.r) { if (Math.random() < .86) M.frd = .7 + rnd(.08, .5); } if (tool === 'strike' && d < 5 && Math.random() < .5) { M.rd = rnd(.2, .5); M.rx = x; M.rz = z; } };
   M.step = dt => {
-    if (me.st === 'down') { M.path = null; M.goal = null; me.mv = 0; return; }
-    M.talk -= dt; M.rp -= dt; const G = g(), land = L(), a = G.w.altar;
-    // угроза
-    const th = G.beasts.filter(b => (b.st === 'chase' || b.st === 'attack') && b.tgt === me.id).sort((p, q) => dist(p.x, p.z, me.x, me.z) - dist(q.x, q.z, me.x, me.z))[0];
-    if (th) {
-      if (!(M.cried[th.kind] > G.t)) { M.talk = 0; if (say('help', 3, th.kind)) M.cried[th.kind] = G.t + 9; else M.talk = .5; }
-      else if (M.talk <= 0) say('help', 6, th.kind);
-      if (M.rp <= 0) {
-        M.rp = .7; let best = null, bs = -1e9;
-        for (let i = 0; i < 14; i++) { const q = i / 14 * 6.283, r = 13, x = clamp(me.x + Math.cos(q) * r, 5, W - 5), z = clamp(me.z + Math.sin(q) * r, 5, H - 5); if (land.solid(x, z) || land.inBlot(x, z, G.p + .03)) continue; let s = dist(x, z, th.x, th.z) * 1.4 - dist(x, z, a.x, a.z) * (me.carry >= 0 ? .5 : .06); const ty = land.at(x, z); const fr = G.w.fear[th.kind]; if (ty === FOREST) s += fr === 'forest' ? 11 : -2; if (ty === WATER) s += fr === 'river' ? 3 : -12; if (fr === 'fire' && G.fires.some(f => dist(f.x, f.z, x, z) < 7)) s += 22; if (s > bs) { bs = s; best = [x, z]; } }
-        if (best) go(best[0], best[1], 'flee');
-      }
-      walk(dt, 1); return;
-    }
-    if (M.goal?.why === 'flee') { M.goal = null; M.path = null; M.idle = .4; }
-    // цели
-    const down = room.walkers().find(p => p !== me && p.st === 'down' && dist(p.x, p.z, me.x, me.z) < 60);
-    const sh = G.shards.filter(s => !s.done && !s.by && dist(s.x, s.z, me.x, me.z) < 15).sort((p, q) => dist(p.x, p.z, me.x, me.z) - dist(q.x, q.z, me.x, me.z))[0];
-    const pot = G.pots.find(o => o.on && dist(o.x, o.z, me.x, me.z) < 15), want = me.carry >= 0 ? 'altar' : down ? 'help' : sh ? 'shard' : pot ? 'pot' : null;
-    if (want && (M.goal?.why !== want || M.rp <= 0)) {
-      M.rp = 1.6; const t = want === 'altar' ? a : want === 'help' ? down : want === 'shard' ? sh : pot, r = go(t.x, t.z + (want === 'altar' ? 2 : 0), want);
-      if (want === 'altar' && !M.told) { M.told = 1; M.talk = 0; say('carry', 8); }
-      if (want === 'shard') { if (!r.ok) say('wall', 9); }
-    } else if (want === null) {
-      M.told = 0;
-      // свежая дорога — приказ
-      if (M.goal?.why !== 'road' || M.rp <= 0) { M.rp = 1.2; const rd = G.roads.filter(q => q[2] > M.roadT && dist(q[0], q[1], me.x, me.z) < 24); if (rd.length) { const last = G.roads.filter(q => q[3] === rd[rd.length - 1][3]).pop(); if (last && dist(last[0], last[1], me.x, me.z) > 4) go(last[0], last[1], 'road'); else if (M.goal?.why === 'road') M.roadT = last ? last[2] : G.t; } }
-      if (!M.goal || !M.path) { M.idle -= dt; me.mv = 0; if (M.idle <= 0) { M.idle = 2 + Math.random() * 3; const left = G.w.marks.filter(m => !seen.has(m.kind) && !land.inBlot(m.x, m.z, G.p + .08)).sort((p, q) => dist(p.x, p.z, me.x, me.z) - dist(q.x, q.z, me.x, me.z)); const t = left[Math.min(left.length - 1, Math.random() * 2 | 0)]; if (t) go(t.x, t.z + 5, 'mark'); else { seen.clear(); say('where', 9); } } return; }
-    }
-    if (land.at(me.x, me.z) === WATER && !land.roadAt(me.x, me.z)) say('swim', 14);
-    if (walk(dt, 1)) {
-      const w = M.goal?.why, n = near();
-      if (w === 'mark' && n) { seen.add(n.kind); say('where', 9); }
-      if (w === 'road') { const last = G.roads[G.roads.length - 1]; M.roadT = last ? last[2] : G.t; say('where', 9); }
-      M.goal = null; M.path = null;
-    }
+    const e = me.ent, g = room.g; if (!e || me.st !== 'ok') { M.goal = null; return; } const a = g.w.altar; e.vx ??= 0;
+    if (M.rd > 0 && (M.rd -= dt) <= 0) { M.run = .9; e.ang = Math.atan2(e.z - M.rz, e.x - M.rx); } if (M.run > 0) { M.run -= dt; push(room, e, Math.cos(e.ang) * RUN, Math.sin(e.ang) * RUN, dt); e.mv = 2; me.still = 0; e.path = null; M.goal = null; return; }
+    if (M.frd > 0 && (M.frd -= dt) <= 0) M.fr = rnd(1.2, 2.4); if (M.fr > 0) { M.fr -= dt; stop(room, e, dt); return; }
+    if (!g.portal && room.land().inBlot(e.x, e.z, g.p + .05) && M.goal?.key !== 'dry') { M.goal = { key: 'dry', x: g.w.core.x + rnd(-10, 10), z: g.w.core.z + rnd(-9, 9) }; goTo(room, e, M.goal.x, M.goal.z); } if (M.goal?.key === 'dry') { if (!gait(room, e, dt) && room.land().inBlot(e.x, e.z, g.p + .09)) { me.still = 0; return; } M.goal = null; }
+    const c = me.carry < 0 && !g.portal ? (M.goal?.c && !M.goal.c.done && !M.goal.c.by ? M.goal.c : g.cry.filter(q => !q.done && !q.by && !room.land().inBlot(q.x, q.z, g.p + .03) && !room.walkers().some(p => p !== me && p.brain?.goal?.c === q)).sort((p, q) => dist(p.x, p.z, e.x, e.z) - dist(q.x, q.z, e.x, e.z))[0]) : null, key = g.portal ? 'portal' : me.carry >= 0 ? 'home' : c ? 'c' + c.i : 'roam';
+    if (M.goal?.key !== key) { const q = key === 'roam' ? g.w.places[Math.random() * g.w.places.length | 0] : c || { x: a.x + rnd(-2, 2), z: a.z + rnd(1, 3) }; M.goal = { key, c, x: q.x, z: q.z }; e.path = null; if (!g.portal) M.wait = rnd(.3, 2.6); }
+    if (M.wait > 0) { M.wait -= dt; stop(room, e, dt); return; } const d = dist(e.x, e.z, M.goal.x, M.goal.z);
+    if (g.portal) { if (!e.path) goTo(room, e, a.x, a.z); gait(room, e, dt, g.t % 7 < 5 || d < 26 ? RUN : WALK, .05); if (e.mv) me.still = 0; return; }
+    if (d < 2.2 || (key === 'home' && d < 4)) { stop(room, e, dt); if (key === 'roam') M.goal = null; return; } if (!e.path) goTo(room, e, M.goal.x, M.goal.z); if (Math.random() < dt * .05) M.wait = rnd(.5, 2.2); if (gait(room, e, dt)) { if (d > 4) goTo(room, e, M.goal.x, M.goal.z); } if (e.mv) me.still = 0;
   };
-  function walk(dt, k) {
-    if (!M.path) { me.mv = 0; return false; } const p = M.path[M.pi]; if (!p) { me.mv = 0; return true; }
-    const d = dist(me.x, me.z, p[0], p[1]); if (d < 1.5) { M.pi++; return M.pi >= M.path.length; }
-    const v = SPEED * k * (me.carry >= 0 ? .8 : .97), ox = me.x, oz = me.z; L().walk(me, (p[0] - me.x) / d * v, (p[1] - me.z) / d * v, dt); const m = dist(ox, oz, me.x, me.z); me.km += m; me.mv = 1; if (Math.abs(p[0] - me.x) > .5) me.dir = p[0] > me.x ? 1 : -1;
-    if (m < dt * 1.2) { M.jam = (M.jam || 0) + dt; if (M.jam > .8) { M.jam = 0; if (M.goal) go(M.goal.x, M.goal.z, M.goal.why); if (!M.ok) M.pi++; } } else M.jam = 0; return false;
-  }
-  M.hear = () => { };
   return M;
 }
-const coarseCost = room => () => { const L = room.g.w.land, p = room.g.p + .02; return coarse(L, (t, rd, k) => L.fall[k] < p ? 0 : rd ? .72 : t === MOUNT ? 0 : t === WATER ? 3.4 : t === FOREST ? 1.25 : 1); };
 
-export function cartoBrain(room, me) {
-  const M = { kind: 'carto', q: [], wait: 3, know: null, sid: 1, asked: 0, hot: null }, S = () => room.g, L = () => room.g.w.land;
-  /** Прогресс по осколкам: сначала дорога к ближайшему. */
-  const plan = () => {
-    const G = S(), a = G.w.altar, from = M.know || a, s = G.shards.filter(q => !q.done && !q.by).sort((p, q) => dist(p.x, p.z, from.x, from.z) - dist(q.x, q.z, from.x, from.z))[0]; if (!s) return;
-    const land = L(), start = M.know && dist(M.know.x, M.know.z, a.x, a.z) > 24 && Math.random() < .7 ? M.know : a;
-    const r = findPath(land, start.x, start.z, s.x, s.z, coarse(land, (t, rd, k) => land.fall[k] < G.p ? 0 : rd ? .4 : t === MOUNT ? 2.6 : t === WATER ? 1.7 : t === FOREST ? 1.2 : 1), 9000), P = r.path.filter((_, i) => i % 3 === 0 || i === r.path.length - 1).slice(1);
-    if (P.length > 1) M.q.push({ tool: 'road', p: P, sid: ++M.sid });
-  };
-  M.hear = (p, m) => {
-    const G = S(), at = m.m >= 0 ? G.w.marks[m.m] : null; if (at) M.know = { x: at.x, z: at.z }; const guess = { x: p.x + (Math.random() - .5) * 9, z: p.z + (Math.random() - .5) * 9 }; const add = o => { M.q.unshift(o); M.wait = Math.min(M.wait, .7 + Math.random() * .7); };
-    if (m.b) {
-      const fr = G.w.fear[m.b], b = G.beasts.filter(q => q.kind === m.b).sort((u, v) => dist(u.x, u.z, p.x, p.z) - dist(v.x, v.z, p.x, p.z))[0], an = b ? Math.atan2(b.z - guess.z, b.x - guess.x) : 0;
-      if (fr === 'fire') add({ tool: 'fire', p: [[guess.x, guess.z]] }); else { const q = []; for (let i = -4; i <= 4; i++) { const u = an + i * .36, r = 7.5; q.push([guess.x + Math.cos(u) * r, guess.z + Math.sin(u) * r]); } add({ tool: fr, p: q, sid: ++M.sid }); }
-    } else if (m.t === 'swim') { const a = G.w.altar, d = Math.atan2(a.z - guess.z, a.x - guess.x); add({ tool: 'road', p: [-14, -7, 0, 7, 14].map(k => [guess.x + Math.cos(d) * k, guess.z + Math.sin(d) * k]), sid: ++M.sid }); }
-    else if (m.t === 'wall') { const s = G.shards.filter(q => !q.done && !q.by).sort((u, v) => dist(u.x, u.z, p.x, p.z) - dist(v.x, v.z, p.x, p.z))[0]; if (s) add({ tool: 'road', p: [[p.x, p.z], [(p.x + s.x) / 2, (p.z + s.z) / 2], [s.x, s.z]], sid: ++M.sid }); }
-    else if (m.t === 'where') { M.know = at ? M.know : { x: p.x, z: p.z }; if (!M.q.length) plan(); }
-  };
+/** Бот-Картограф: копит подозрения. Знает ровно то же, что видел бы человек на его месте. */
+export function hunterBrain(room, me) {
+  const M = { kind: 'carto', sus: new Map(), x: W / 2, z: H / 2, tx: W / 2, tz: H / 2, look: 0, think: 0, stomp: rnd(9, 15), seen: null, rings: [] };
+  const add = (id, v) => M.sus.set(id, (M.sus.get(id) || 0) + v);
+  M.hear = (k, x, z, r) => { const g = room.g; if (k === 'portal') { M.gate = { x, z }; return; } for (const e of g.ents.values()) { const d = dist(e.x, e.z, x, z); if (d < r) add(e.id, k === 'chime' ? 1.5 : 1.3 * (1 - d / r / 2)); } M.tx = x; M.tz = z; M.look = rnd(2.5, 5); if (k === 'ring') M.rings.push([x, z]); };
   M.step = dt => {
-    const G = S(); M.wait -= dt; if (M.wait > 0) return;
-    if (!M.q.length) { M.wait = 9; if (!G.shards.some(s => s.by) || Math.random() < .3) plan(); return; }
-    const c = M.q[0], T = TOOLS[c.tool]; if (G.ink < (T.stamp ? T.cost : 9)) { M.wait = 1; return; }
-    if (T.stamp) { room.draw(me.id, { tool: c.tool, p: c.p[0] }); M.q.shift(); M.wait = .8; return; }
-    c.i = c.i || 0; const a = c.p[c.i], b = c.p[c.i + 1]; if (!b) { M.q.shift(); M.wait = 1.2 + Math.random(); return; }
-    room.draw(me.id, { tool: c.tool, p: [a[0], a[1], b[0], b[1]], s: c.sid }); c.i++; M.wait = dist(a[0], a[1], b[0], b[1]) / 34;
+    const g = room.g, L = room.land(); const d0 = dist(M.x, M.z, M.tx, M.tz), v = Math.min(d0, 46 * dt); if (d0 > .1) { M.x += (M.tx - M.x) / d0 * v; M.z += (M.tz - M.z) / d0 * v; } g.gaze = [M.x, M.z]; M.look -= dt; M.stomp -= dt; if ((M.think -= dt) > 0) return; M.think = .25;
+    for (const [id, s] of M.sus) { if (!g.ents.has(id)) M.sus.delete(id); else M.sus.set(id, s * .9965); }
+    const s = g.lastSlam; if (s && M.seen !== s && g.t - s.at > .62) { M.seen = s; for (const e of g.ents.values()) if (dist(e.x, e.z, s.x, s.z) < 23 && e.mv && L.at(e.x, e.z) !== FOREST && Math.random() < .8) add(e.id, 3); }
+    for (const e of g.ents.values()) if (e.mv === 2 && dist(e.x, e.z, M.x, M.z) < 34 && !g.scares.some(q => dist(q.x, q.z, e.x, e.z) < 34)) add(e.id, 1.1);
+    if (M.gate) { M.tx = M.gate.x; M.tz = M.gate.z; if (g.ink >= TOOLS.strike.cost && g.cd <= 0 && g.lock <= 0) { const q = [...g.ents.values()].filter(e => e.mv === 2 && dist(e.x, e.z, M.gate.x, M.gate.z) < 32).sort((a, b) => dist(a.x, a.z, M.gate.x, M.gate.z) - dist(b.x, b.z, M.gate.x, M.gate.z))[0]; if (q && Math.random() < .5) hit(q, .55); } return; }
+    let top = null, ts = 0; for (const [id, u] of M.sus) if (u > ts) { ts = u; top = g.ents.get(id); } if (top && ts > 2.2) { M.tx = top.x; M.tz = top.z; } else if (M.look <= 0) { M.look = rnd(2.5, 6); const e = [...g.ents.values()][Math.random() * g.ents.size | 0]; if (e) { M.tx = e.x; M.tz = e.z; } }
+    if (M.stomp <= 0 && g.ink > 42 && g.scd <= 0) { M.stomp = rnd(8, 15); room.draw({ tool: 'stomp', p: [M.x, M.z] }); return; } if (top && ts > 4.1 && g.ink > 24 && g.cd <= 0 && g.lock <= 0 && dist(M.x, M.z, top.x, top.z) < 6) { hit(top, .7); M.sus.set(top.id, ts * .55); }
   };
+  function hit(e, k) { const vx = e.mv ? e.vx || 0 : 0, vz = e.mv ? e.vz || 0 : 0; room.draw({ tool: 'strike', p: [clamp(e.x + vx * k + rnd(-1, 1), 0, W), clamp(e.z + vz * k + rnd(-1, 1), 0, H)] }); }
   return M;
 }

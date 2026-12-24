@@ -1,5 +1,5 @@
 // Лист карты как сетка 240×160: рисование, проходимость, поиск пути, рождение острова.
-import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, LANDMARKS, FEARS, SIGNS, rng, vnoise, clamp, dist } from './const.js';
+import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, LANDMARKS, SIGNS, CRYSTALS, rng, vnoise, clamp, dist } from './const.js';
 
 export class Land {
   constructor() {
@@ -79,56 +79,31 @@ export function findPath(land, x0, z0, x1, z1, cost, limit = 3200) {
 /** Тип клетки 2×2 для поиска пути: берём самое непроходимое из четырёх. */
 export function coarse(land, fn) { return u => { const i = (u % CW) * CS, j = (u / CW | 0) * CS; let m = 0, bad = 0; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const k = (j + b) * W + i + a, c = fn(land.type[k], land.road[k], k); if (!c) bad++; else m += c; } return bad > 1 ? 0 : m / (4 - bad); }; }
 
-
 /** Рождение острова из зерна. Одинаково у всех. */
-export function makeWorld(seed, level = 1) {
-  const r = rng(seed * 7919 + 13), L = new Land();
-  const altar = { x: r.range(98, 142), z: r.range(66, 96) };
-  // граница Кляксы: расстояние от алтаря до края в этом направлении + шум
+export function makeWorld(seed) {
+  const r = rng(seed * 7919 + 13), L = new Land(), altar = { x: r.range(62, W - 62), z: r.range(48, H - 46) };
+  // Клякса сходится не точно к алтарю, а рядом: по ней его не вычислить
+  const q0 = r() * 6.283, core = { x: altar.x + Math.cos(q0) * 11, z: altar.z + Math.sin(q0) * 9 };
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const x = i + .5, z = j + .5, dx = x - altar.x, dz = z - altar.z; let t = 1e9;
-    if (dx > 0) t = Math.min(t, (W - altar.x) / dx); if (dx < 0) t = Math.min(t, -altar.x / dx); if (dz > 0) t = Math.min(t, (H - altar.z) / dz); if (dz < 0) t = Math.min(t, -altar.z / dz);
+    const x = i + .5, z = j + .5, dx = x - core.x, dz = z - core.z; let t = 1e9;
+    if (dx > 0) t = Math.min(t, (W - core.x) / dx); if (dx < 0) t = Math.min(t, -core.x / dx); if (dz > 0) t = Math.min(t, (H - core.z) / dz); if (dz < 0) t = Math.min(t, -core.z / dz);
     const f = t > 1e8 ? 1 : 1 - 1 / t, n = vnoise(x * .045, z * .045, seed) * .6 + vnoise(x * .11, z * .11, seed + 5) * .28 + vnoise(x * .3, z * .3, seed + 9) * .12;
     L.fall[j * W + i] = clamp(f * .86 + (n - .5) * .3 * Math.min(1, (1 - f) * 3) + .1 * f, -.02, 1);
   }
-  // осколки: далеко друг от друга и от алтаря, но не у самого края
-  const shards = []; let guard = 0;
-  while (shards.length < 3 && guard++ < 4000) {
-    const x = r.range(22, W - 22), z = r.range(20, H - 20), f = L.fallAt(x, z), k = Math.max(0, 1 - guard / 3000);
-    if (f < .2 || f > .56 || dist(x, z, altar.x, altar.z) < 52 * k || shards.some(s => dist(x, z, s.x, s.z) < 74 * k)) continue;
-    shards.push({ x, z, i: shards.length });
-  }
-  while (shards.length < 3) shards.push({ x: 30 + shards.length * 80, z: 30 + shards.length * 40, i: shards.length });
-  const marks = []; guard = 0;
-  for (const kind of r.shuffle(LANDMARKS).slice(0, 7)) {
-    for (let t = 0; t < 400; t++) {
-      const x = r.range(20, W - 20), z = r.range(24, H - 14), k = 1 - t / 400;
-      if (dist(x, z, altar.x, altar.z) < 26 || shards.some(s => dist(x, z, s.x, s.z) < 19) || marks.some(m => dist(x, z, m.x, m.z) < 46 * (.4 + .6 * k))) continue;
-      marks.push({ kind, x, z }); break;
-    }
+  const crystals = []; for (let g = 0; crystals.length < CRYSTALS && g < 6000; g++) { const x = r.range(18, W - 18), z = r.range(18, H - 16), f = L.fallAt(x, z), k = Math.max(0, 1 - g / 5000); if (f < .17 || f > .74 || dist(x, z, altar.x, altar.z) < 44 * k || crystals.some(s => dist(x, z, s.x, s.z) < 52 * k)) continue; crystals.push({ x, z, i: crystals.length }); }
+  const marks = []; for (const kind of r.shuffle(LANDMARKS)) for (let t = 0; t < 400; t++) {
+    const x = r.range(20, W - 20), z = r.range(24, H - 14), k = 1 - t / 400; if (dist(x, z, altar.x, altar.z) < 24 || crystals.some(s => dist(x, z, s.x, s.z) < 15) || marks.some(m => dist(x, z, m.x, m.z) < 46 * (.4 + .6 * k))) continue; marks.push({ kind, x, z }); break;
   }
   const disk = (cx, cz, q) => { for (let j = Math.max(0, cz - q | 0); j <= Math.min(H - 1, cz + q); j++) for (let i = Math.max(0, cx - q | 0); i <= Math.min(W - 1, cx + q); i++) if (dist(i + .5, j + .5, cx, cz) < q) L.keep[j * W + i] = 1; };
-  disk(altar.x, altar.z, 10); marks.forEach(m => disk(m.x, m.z, 6)); shards.forEach(s => disk(s.x, s.z, 4));
+  disk(altar.x, altar.z, 9); marks.forEach(m => disk(m.x, m.z, 6)); crystals.forEach(s => disk(s.x, s.z, 4.5));
   const worm = (tool, x, z, a, len, bend, step = 4) => { let q = a; for (let d = 0; d < len; d += step) { q += (r() - .5) * bend; const nx = x + Math.cos(q) * step, nz = z + Math.sin(q) * step; L.seg(tool, x, z, nx, nz); x = nx; z = nz; if (x < -6 || z < -6 || x > W + 6 || z > H + 6) break; } };
-  for (let i = 0; i < 6; i++) worm('forest', r.range(20, W - 20), r.range(16, H - 16), r() * 6.28, r.range(14, 40), 1.4);
-  for (let i = 0; i < 4; i++) worm('mount', r.range(20, W - 20), r.range(20, H - 20), r() * 6.28, r.range(18, 46), .7);
-  const a0 = r() * 6.28; for (let i = 0; i < 2; i++) { const a = a0 + i * (2.2 + r()), x = W / 2 + Math.cos(a) * 150, z = H / 2 + Math.sin(a) * 100; worm('river', clamp(x, 0, W), clamp(z, 0, H), Math.atan2(altar.z + r.range(-46, 46) - clamp(z, 0, H), altar.x + r.range(-60, 60) - clamp(x, 0, W)), r.range(70, 130), .5); }
-  // у каждого осколка своя беда: кольцо гор, озеро, волчья чаща
-  const kinds = r.shuffle(['ring', 'lake', 'wood']);
-  shards.forEach((s, k) => {
-    s.kind = kinds[k]; const ring = (tool, q, n, g = 0) => { for (let a = 0; a < n; a++) { if (g && a < g) continue; const b = a / n * 6.283 + k, c = (a + 1) / n * 6.283 + k; L.seg(tool, s.x + Math.cos(b) * q, s.z + Math.sin(b) * q * .92, s.x + Math.cos(c) * q, s.z + Math.sin(c) * q * .92); } };
-    if (s.kind === 'ring') { ring('erase', 5, 14); ring('mount', 11.5, 16); }
-    if (s.kind === 'lake') { ring('river', 14, 20); ring('river', 9.5, 16); }
-    if (s.kind === 'wood') { ring('forest', 13, 18); ring('forest', 7, 12); }
-  });
-  L.road.fill(0);
-  // звери
-  const beasts = []; const add = (kind, x, z, n = 1) => { for (let i = 0; i < n; i++) beasts.push({ kind, x: clamp(x + (i ? r.range(-5, 5) : 0), 8, W - 8), z: clamp(z + (i ? r.range(-5, 5) : 0), 8, H - 8) }); };
-  shards.forEach(s => { const a = r() * 6.28, d = 24, x = clamp(s.x + Math.cos(a) * d, 12, W - 12), z = clamp(s.z + Math.sin(a) * d, 12, H - 12); if (s.kind === 'wood') add('wolf', x, z, 2); else if (s.kind === 'lake') add('heron', x, z); else add('bear', x, z); });
-  const more = ['bear', 'heron', 'bear', 'wolf', 'heron', 'wolf', 'bear'];
-  for (let i = 0; i < 1 + level && i < more.length; i++) { let x, z, t = 0; do { x = r.range(16, W - 16); z = r.range(16, H - 16); } while (dist(x, z, altar.x, altar.z) < 44 && t++ < 60); add(more[i], x, z); }
-  const spots = []; for (let t = 0; spots.length < 16 && t < 900; t++) { const x = r.range(14, W - 14), z = r.range(14, H - 14); if (L.at(x, z) === MOUNT || L.at(x, z) === WATER || L.fallAt(x, z) < .16 || dist(x, z, altar.x, altar.z) < 16 || spots.some(s => dist(x, z, s.x, s.z) < 24)) continue; spots.push({ x, z }); }
-  // Картограф сидит по ту сторону листа: у него всё перевёрнуто, а вместо предметов и зверей — знаки
-  const g = r.shuffle(Array.from({ length: SIGNS }, (_, i) => i)); marks.forEach((m, i) => { m.sign = g[i]; }); const bs = { bear: g[7], heron: g[8], wolf: g[9] }, fs = r.shuffle(FEARS), fear = { bear: fs[0], heron: fs[1], wolf: fs[2] }, flip = r.pick([[1, 0], [0, 1], [1, 1]]);
-  return { seed, level, flip, bsign: bs, fear, land: L, altar, shards, marks, beasts, pots: spots.slice(0, 8), spots };
+  for (let i = 0; i < 8; i++) worm('forest', r.range(16, W - 16), r.range(16, H - 16), r() * 6.28, r.range(14, 44), 1.4);
+  crystals.forEach(s => { if (r() < .6) { const a = r() * 6.28; worm('forest', s.x + Math.cos(a) * 11, s.z + Math.sin(a) * 11, a + 1.57, r.range(8, 18), 1); } });
+  for (let i = 0; i < 4; i++) worm('mount', r.range(20, W - 20), r.range(20, H - 20), r() * 6.28, r.range(14, 36), .7);
+  const a0 = r() * 6.28; for (let i = 0; i < 2; i++) { const a = a0 + i * (2.2 + r()), x = clamp(W / 2 + Math.cos(a) * 150, 0, W), z = clamp(H / 2 + Math.sin(a) * 100, 0, H); worm('river', x, z, Math.atan2(H / 2 + r.range(-46, 46) - z, W / 2 + r.range(-60, 60) - x), r.range(60, 120), .5); }
+  // куда ходят звери: к ориентирам, к кристаллам, к алтарю и просто на поляны. Поэтому кристалл рядом ещё ничего не значит
+  const ok = (x, z) => L.at(x, z) !== MOUNT && L.at(x, z) !== WATER, spots = []; for (let t = 0; spots.length < 14 && t < 900; t++) { const x = r.range(14, W - 14), z = r.range(14, H - 14); if (!ok(x, z) || spots.some(s => dist(x, z, s.x, s.z) < 26)) continue; spots.push({ x, z }); }
+  const places = [...marks.map(m => ({ x: m.x, z: m.z + 5 })), ...crystals.map(c => ({ x: c.x, z: c.z })), { x: altar.x, z: altar.z + 3 }, { x: altar.x, z: altar.z + 3 }, ...spots];
+  const g = r.shuffle(Array.from({ length: SIGNS }, (_, i) => i)); marks.forEach((m, i) => { m.sign = g[i]; });
+  return { seed, flip: r.pick([[1, 0], [0, 1], [1, 1]]), land: L, altar, core, crystals, marks, places };
 }
