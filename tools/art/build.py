@@ -69,7 +69,7 @@ def main():
         p = beyond.sign(i); k = 1.3; A.add(f'sign{i}', p.rgba(0, out=(int(p.w * k), int(p.h * k))), 58 * k, 58 * k, 13 / 116 / k)
         p = beyond.stele(i); k = 1.25; A.add(f'stele{i}', p.rgba(2.6, out=(int(p.w * k), int(p.h * k))), 75 * k, 199 * k, 7.2 / 210 / k)
     p = beyond.hand(); k = 1.2; A.add('hand', p.rgba(2.4, out=(int(p.w * k), int(p.h * k))), 8 * k, 594 * k, 29 / 600 / k)
-    for n, p, k, ax, ay, u in (('rbell', more.rbell(), 1.5, 44, 176, 7.4 / 190), ('menhir', more.menhir(), 1.5, 85, 204, 9 / 220), ('mound', more.mound(), 1.3, 75, 78, 4.6 / 150), ('mark', more.splash(), 1, 64, 64, 2.4 / 130), *((f'track{i}', more.track(i), .6, 50, 50, 1.5 / 100) for i in range(3)), *((f'ball{i}', more.ball(i), 1.2, 65, 104, 3.9 / 116) for i in range(2)), *((f'fly{i}', more.heron_fly(i), 1, 200, 210, 13 / 400) for i in range(3)), *((f'raven{i}', places.raven(i), 1, 100, 130, 5.4 / 200) for i in range(4))):
+    for n, p, k, ax, ay, u in (('rbell', more.rbell(), 1.5, 44, 176, 7.4 / 190), ('menhir', more.menhir(), 1.5, 85, 204, 9 / 220), ('mound', more.mound(), 1.3, 75, 78, 4.6 / 150), ('mark', more.splash(), 1, 64, 64, 2.4 / 130), ('trap0', more.trap(), 1.3, 95, 104, 4.6 / 190), ('trap1', more.trap(True), 1.3, 95, 100, 4.6 / 190), ('lantern', more.lantern(), 1.4, 85, 318, 13 / 330), *((f'track{i}', more.track(i), .6, 50, 50, 1.5 / 100) for i in range(3)), *((f'ball{i}', more.ball(i), 1.2, 65, 104, 3.9 / 116) for i in range(2)), *((f'fly{i}', more.heron_fly(i), 1, 200, 210, 13 / 400) for i in range(3)), *((f'raven{i}', places.raven(i), 1, 100, 130, 5.4 / 200) for i in range(4))):
         A.add(n, p.rgba(0 if n[:5] in ('track', 'mark') else 2.6, out=(int(p.w * k), int(p.h * k))), ax * k, ay * k, u / k)
     A.pack(meta)
 

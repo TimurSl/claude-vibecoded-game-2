@@ -55,7 +55,7 @@ class Bells extends Rite {
 
 /** Встать вместе вокруг камня и не шевелиться. */
 class Circle extends Rite {
-  constructor(room) { super(room, [4, 4, 5, 6, 7][Math.min(4, room.walkers().length)]); this.spots = this.g.w.crystals.map(c => ({ i: c.i, x: c.x, z: c.z, on: false, t: 0 })); this.hold = 0; this.light(); }
+  constructor(room) { super(room, [4, 5, 5, 5, 5][Math.min(4, room.walkers().length)]); this.spots = this.g.w.crystals.map(c => ({ i: c.i, x: c.x, z: c.z, on: false, t: 0 })); this.hold = 0; this.light(); }
   light() { const L = this.room.land(), old = this.spots.find(s => s.on), A = this.spots.filter(s => s !== old && L.fallAt(s.x, s.z) > this.g.p + .1), B = A.length ? A : this.spots.filter(s => s !== old); for (const s of this.spots) s.on = false; this.hot = B[Math.random() * B.length | 0]; this.hot.on = true; this.hold = 0; }
   /** Сколько душ нужно: без одного, если вас трое и больше, иначе предатель сорвал бы всё, просто не придя. */
   seats() { const n = this.alive().length; return clamp(n >= 3 ? n - 1 : n, 1, 3); }
@@ -67,7 +67,7 @@ class Circle extends Rite {
 
 /** Привести зверей к алтарю: они идут за тем, кто шёл рядом шагом. */
 class Herd extends Rite {
-  constructor(room) { super(room, 4); this.n = 0; this.per = [2, 2, 2, 3, 3][Math.min(4, room.walkers().length)]; this.fake = 2; }
+  constructor(room) { super(room, 4); this.n = 0; this.per = [2, 2, 2, 3, 4][Math.min(4, room.walkers().length)]; this.fake = 2; }
   tail(id) { return [...this.g.ents.values()].filter(e => e.lead === id); }
   tick(dt) {
     const g = this.g, a = g.w.altar; for (const p of this.alive()) { const e = p.ent; if (!e || p.st !== 'ok') continue; const T = this.tail(e.id); if (e.mv === 1 && T.length < 4) for (const q of g.ents.values()) if (!q.soul && !q.fake && !q.lead && !(q.led > 0) && !(q.pn > 0) && !q.st && dist(q.x, q.z, e.x, e.z) < 4.2) { q.lead = e.id; q.leadT = 26; q.leadN = T.length + 1; q.path = null; q.fz = 0; break; }

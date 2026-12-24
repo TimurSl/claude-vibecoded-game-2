@@ -1,19 +1,19 @@
 // Что умеют звери и души: способности видов, переселение, вороны, спуск Картографа.
-import { W, H, ABIL, FLY, BALL, DIG, JUMP_CD, JUMP_R, CAW_CD, LIE_CD, PING_CD, DOWN_T, BITE_R, INK_SOUL, INK_WRONG, INK_MAX, WRONG_CD, clamp, dist } from './const.js';
+import { W, H, ABIL, FLY, BALL, DIG, JUMP_CD, JUMP_R, JUMP_T, CAW_CD, LIE_CD, PING_CD, DOWN_T, BITE_R, INK_SOUL, INK_WRONG, INK_MAX, WRONG_CD, clamp, dist } from './const.js';
 
 const f1 = v => Math.round(v * 10) / 10, rnd = (a, b) => a + Math.random() * (b - a);
 
 /** Способность вида. Обычные звери тоже изредка летают, скачут, роют и сворачиваются. */
 export function use(room, e, p, dx = 0, dz = 0) {
-  if (e.st) return false; const g = room.g, L = room.land(), a = Math.hypot(dx, dz) > .1 ? Math.atan2(dz, dx) : e.dir > 0 ? 0 : Math.PI, say = (n, d = {}) => room.all(room.ev(n, { i: e.id, x: f1(e.x), z: f1(e.z), ...d })), T = ABIL[e.kind][1];
+  if (e.st || e.held > 0 || p?.vt > 0) return false; const g = room.g, L = room.land(), a = Math.hypot(dx, dz) > .1 ? Math.atan2(dz, dx) : e.dir > 0 ? 0 : Math.PI, say = (n, d = {}) => room.all(room.ev(n, { i: e.id, x: f1(e.x), z: f1(e.z), ...d })), T = ABIL[e.kind][1];
   switch (e.kind) {
     case 'heron': case 'badger': e.st = e.kind === 'heron' ? FLY : DIG; e.stt = T; e.fa = a; say(e.kind === 'heron' ? 'fly' : 'dig'); break;
     case 'hedgehog': e.st = BALL; e.stt = T; e.mv = 0; say('ball'); break;
-    case 'hare': { let x = e.x, z = e.z; for (let k = 16; k >= 5; k--) { const u = e.x + Math.cos(a) * k, v = e.z + Math.sin(a) * k; if (u > 3 && v > 3 && u < W - 3 && v < H - 3 && ![[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([q, w]) => L.solid(u + q, v + w))) { x = u; z = v; break; } } e.x = x; e.z = z; e.path = null; if (p) p.still = 0; say('leap'); break; }
+    case 'hare': { let x = e.x, z = e.z; for (let k = 11; k >= 4; k--) { const u = e.x + Math.cos(a) * k, v = e.z + Math.sin(a) * k; if (u > 3 && v > 3 && u < W - 3 && v < H - 3 && ![[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([q, w]) => L.solid(u + q, v + w))) { x = u; z = v; break; } } e.x = x; e.z = z; e.path = null; if (p) p.still = 0; say('leap'); break; }
     case 'bear': { const s = ['crush', [f1(e.x + Math.cos(a) * 5), f1(e.z + Math.sin(a) * 5), 7]]; L.crush(...s[1]); g.segs.push(s); room.all({ k: 'seg', s }); say('roar'); break; }
-    case 'wolf': room.scare(e.x, e.z, 24, e); say('howl'); break;
+    case 'wolf': room.scare(e.x, e.z, 18, e); say('howl'); break;
     case 'fox': { const q = room.spawn('fox'), s = Math.random() < .5 ? 1 : -1; q.x = e.x + s * 1.6; q.z = e.z + .6; q.fake = 8; q.pn = 8; q.px = e.x - s * 9; q.pz = e.z + rnd(-7, 7); q.pd = 0; q.th = 0; q.path = null; room.souls(room.ev('fake', { x: f1(e.x), z: f1(e.z) })); break; }
-    case 'toad': { const t = g.rite.at(p, e, 10); if (t) t.fire(); else { p.reach = 5; for (const q of g.rite.tail ? g.ents.values() : []) if (!q.soul && !q.lead && !(q.led > 0) && dist(q.x, q.z, e.x, e.z) < 13 && g.rite.tail(e.id).length < 4) { q.lead = e.id; q.leadT = 26; q.leadN = g.rite.tail(e.id).length; q.path = null; } } room.souls(room.ev('tongue', { i: e.id, x: f1(e.x), z: f1(e.z) })); break; }
+    case 'toad': { const t = g.rite.at(p, e, 7); if (t) t.fire(); else { p.reach = 5; for (const q of g.rite.tail ? g.ents.values() : []) if (!q.soul && !q.lead && !(q.led > 0) && dist(q.x, q.z, e.x, e.z) < 9 && g.rite.tail(e.id).length < 4) { q.lead = e.id; q.leadT = 26; q.leadN = g.rite.tail(e.id).length; q.path = null; } } room.souls(room.ev('tongue', { i: e.id, x: f1(e.x), z: f1(e.z) })); break; }
   }
   return true;
 }
@@ -23,11 +23,10 @@ export function settle(room, e, dt) {
   if (L.solid(e.x, e.z)) { const [x, z] = L.free(e.x, e.z, (a, b) => !L.solid(a - 1, b - 1) && !L.solid(a + 1, b - 1) && !L.solid(a - 1, b + 1) && !L.solid(a + 1, b + 1)); e.x = x; e.z = z; if (e.soul) room.send(e.soul, { k: 'tp', x: f1(x), z: f1(z) }); }
 }
 
-/** Душа перепрыгивает в соседнего зверя, старый на пару секунд застывает. */
-export function jump(room, p) {
-  const e = p.ent, g = room.g; if (!e || p.st !== 'ok' || p.jcd > 0 || e.st) return false; const q = [...g.ents.values()].filter(o => !o.soul && !o.fake && !o.st && dist(o.x, o.z, e.x, e.z) < JUMP_R).sort((a, b) => dist(a.x, a.z, e.x, e.z) - dist(b.x, b.z, e.x, e.z))[0]; if (!q) return false;
-  room.drop(p); e.soul = null; e.path = null; e.mv = 0; e.fz = 2.6; e.fd = e.pn = 0; e.t = 0; p.jcd = JUMP_CD; room.embody(p, q, e); return true;
-}
+/** Прыжок в соседа не мгновенный: сначала замереть, потом перелететь. Из-под уже занесённого пера так не уйти. */
+const seat = (room, e) => [...room.g.ents.values()].filter(o => !o.soul && !o.fake && !o.st && !(o.held > 0) && dist(o.x, o.z, e.x, e.z) < JUMP_R).sort((a, b) => dist(a.x, a.z, e.x, e.z) - dist(b.x, b.z, e.x, e.z))[0];
+export function jump(room, p) { const e = p.ent; if (!e || p.st !== 'ok' || p.jcd > 0 || p.vt > 0 || e.st || !seat(room, e)) return false; p.vt = JUMP_T; e.mv = 0; room.send(p.id, room.ev('cast', { t: JUMP_T })); return true; }
+export function vault(room, p) { p.vt = 0; const e = p.ent, q = e && p.st === 'ok' && !e.st && seat(room, e); if (!q) return; room.drop(p); e.soul = null; e.path = null; e.mv = 0; e.fz = 3.4; e.fd = e.pn = 0; e.t = 0; p.jcd = JUMP_CD; room.embody(p, q, e); q.fz = 0; }
 /** Предатель показывает Картографу, где он сам. */
 export function ping(room, p) { if (!p.spy || p.pcd > 0) return false; const e = p.ent || p.rv; if (!e) return false; p.pcd = PING_CD; room.toCarto(room.ev('eye', { x: f1(e.x), z: f1(e.z), r: 7 })); room.hunter('eye', e.x, e.z, 8); room.send(p.id, room.ev('wink')); return true; }
 /** Мёртвые летают воронами: пугают зверей и звенят, где захотят. */

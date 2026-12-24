@@ -96,6 +96,39 @@ def splash():
     m = np.maximum(P.shape(pts), sum(P.shape(ring(64 + math.cos(t) * q, 64 + math.sin(t) * q, z, 8)) for t, q, z in ((.4, 60, 3.6), (2.3, 59, 4.4), (4.4, 61, 3))).clip(0, 1)); P.al = np.maximum(P.al, m); P.a = np.maximum(P.a, m[..., None] * absorb('#241a44')); P.lift(P.shape([(44, 48), (54, 38), (66, 38), (54, 46), (46, 58)]), .5); return P
 
 
+def trap(shut=False):
+    """Капкан Следопыта: раскрытый лежит в траве, захлопнутый стоит зубами вверх."""
+    P = Paint(190, 130, 2.4, 670 + shut); r = P.rng; cx, G = 95, 92; IR, IS = '#7d8496', '#1f2136'
+    P.lines([spline([(cx + 58, G + 4), (cx + 74, G + 14), (cx + 88, G + 6)], False, 6)], 5, '#4a4a5a')
+    for k in range(3): fill(P, ring(cx + 62 + k * 10, G + 8 + (k % 2) * 4, 5.4, 9), '#5d6070', 4, IS, line=1.7)
+    def jaw(sg):
+        N = 13; out, inn = [], []; H = 74 if shut else 30
+        for k in range(N): t = math.pi * k / (N - 1); out.append((cx - math.cos(t) * 62, G - sg * math.sin(t) * H * (1 if shut else 1))); inn.append((cx - math.cos(t) * 51, G - sg * math.sin(t) * (H - 9)))
+        for k in range(1, N - 1):
+            t = math.pi * k / (N - 1); x, y = inn[k]; L = 17 if shut else 15; dx, dy = (cx - x) / 60, (G - y) / max(H, 1); tip = (x + dx * L * .7, y + (sg * L if not shut else L)) if not shut else (x + dx * L, y + L * .8); fill(P, [(x - 4.6, y - 1), (tip[0], tip[1], 1), (x + 4.6, y - 1)], '#d9dbe0', 5, '#3e3f58', line=1.5, n=4)
+        m, s = fill(P, out + inn[::-1], IR, 12, IS, line=2.4, n=4); P.dabs([(cx + (r.random() - .5) * 110, G - sg * r.random() * H) for _ in range(12)], 3.4, '#a8562a', .7)
+    if shut:
+        jaw(1); fill(P, [(cx - 64, G - 4), (cx + 64, G - 4), (cx + 60, G + 9), (cx - 60, G + 9)], IR, 7, IS, line=2.2)
+    else:
+        jaw(1); fill(P, ring(cx, G, 17, 14, .42), '#a8562a', 8, '#3a1620', line=2); fill(P, [(cx - 62, G - 3), (cx + 62, G - 3), (cx + 62, G + 4), (cx - 62, G + 4)], '#5d6070', 5, IS, line=1.8); jaw(-1)
+    for x in (cx - 62, cx + 62): fill(P, ring(x, G, 8, 10), '#5d6070', 6, IS, line=2)
+    grass_foot(P, 16, 174, G + (14 if shut else 34), 26); return P
+
+
+def lantern():
+    """Фонарь Смотрителя: висит с неба, за стеклом горит маленькое солнце."""
+    P = Paint(170, 330, 2.2, 680); r = P.rng; cx = 85; BR, BS = '#b98a3c', '#3a1c34'
+    P.lines([[(cx + math.sin(y / 11) * 1.6, y) for y in range(0, 112, 6)]], 4, '#6a4a3a', taper=(0, 0)); s, c = P._ctx(); c.set_line_width(6); c.move_to(cx, 0); c.line_to(cx, 112); c.stroke(); P.al = np.maximum(P.al, P._arr(s) * smooth(0, 60, P.yy / P.S))
+    fill(P, ring(cx, 118, 13, 14), BR, 6, BS, line=2.4); q = P.shape(ring(cx, 118, 6.5, 10)); P.al *= 1 - q
+    fill(P, [(cx - 16, 146), (cx - 8, 128), (cx + 8, 128), (cx + 16, 146), (cx + 48, 166), (cx - 48, 166)], BR, 16, BS, line=2.6)
+    g = [(cx - 40, 168), (cx + 40, 168), (cx + 52, 216), (cx + 40, 276), (cx - 40, 276), (cx - 52, 216)]; m = P.shape(g); P.base(m, .3); P.wash(m, '#ffd670', .8, edge=.5); P.wash(m, '#e0702a', .7, edge=0, grad=((cx, 214), (cx + 58, 262), 0, 1)); P.contour(g, 2.6)
+    for i in range(12): a = i / 12 * 6.283; k = 34 if i % 2 else 28; t = [(cx + math.cos(a - .16) * 17, 222 + math.sin(a - .16) * 17, 1), (cx + math.cos(a) * k, 222 + math.sin(a) * k, 1), (cx + math.cos(a + .16) * 17, 222 + math.sin(a + .16) * 17, 1)]; z = P.shape(t, 3) * m; P.a *= (1 - z)[..., None]; P.wash(z, '#fff0b0', .5); P.contour(t, 1.2, n=3)
+    q = ring(cx, 222, 18, 16); z = P.shape(q); P.a *= (1 - z)[..., None]; P.wash(z, '#fff6cc', .4, edge=.6); P.contour(q, 1.8)
+    for x in (-6, 6): e = P.shape(ring(cx + x, 220, 2.4, 7, .8)); P.a = np.maximum(P.a, e[..., None] * absorb('#2a1420'))
+    for x in (-46, 0, 46): P.line([(cx + x * .84, 168), (cx + x * 1.1, 218), (cx + x * .84, 276)], 4 if x else 1.4, '#6a3a24')
+    fill(P, [(cx - 50, 274), (cx + 50, 274), (cx + 44, 296), (cx + 14, 304), (cx, 318), (cx - 14, 304), (cx - 44, 296)], BR, 14, BS, line=2.6); return P
+
+
 # --- значки -------------------------------------------------------------------
 def arcs(P, x, y, a, rs=(16, 26, 36), sp=.55, col='#a8341f', w=4.4):
     for R in rs: P.lines([[(x + math.cos(t) * R, y + math.sin(t) * R) for t in np.linspace(a - sp, a + sp, 9)]], w, col, taper=(.2, .2)); s, c = P._ctx(); c.set_line_width(w + 1); c.arc(x, y, R, a - sp, a + sp); c.stroke(); P.al = np.maximum(P.al, P._arr(s))
@@ -211,6 +244,8 @@ def icons():
     c = new(); put(c, pil(raven(1)), 130, 282, 200); p = P(735); arcs(p, 122, 78, -.35, (20, 33), .6, w=6); R['ico_caw'] = over(c, p)
     c = new(); p = P(736); [p.contour(ring(85, 78, r_, 24), 6, '#7a3fc0') for r_ in (62, 40)]; s, x = p._ctx(); x.set_line_width(7); [(x.new_sub_path(), x.arc(85, 78, r_, 0, 6.3)) and None for r_ in (62, 40)]; x.stroke(); p.al = np.maximum(p.al, p._arr(s)); over(c, p); put(c, pil(raven(3)), 165, 240, 150); R['ico_lie'] = c
     c = new(); put(c, H('hare'), 150, 296, 270); x = pil(splash(), 0); put(c, x, 158, 250, 128); R['ico_mark'] = c
+    c = new(); put(c, pil(trap()), 170, 280, 206); R['ico_trap'] = c
+    c = new(); L = pil(lantern()); put(c, L.crop((0, int(L.height * .33), L.width, L.height)), 170, 292, 270); R['ico_lure'] = c
     c = new(); put(c, load('carto'), 122, 268, 250); put(c, B('bear'), 236, 296, 108); p = P(737); arrow(p, [(124, 14), (134, 44), (132, 70)], 13, head=20); R['ico_down'] = over(c, p)
     return R
 
@@ -225,6 +260,6 @@ def sheet(ims, path, cols=5, cell=(300, 300), bg=(196, 190, 150)):
 
 
 if __name__ == '__main__':
-    sheet([pil(p) for p in (rbell(), menhir(), heron_fly(0), heron_fly(1), heron_fly(2), ball(0), mound(), track(0), track(1), track(2), splash(), ico_eye(), ico_bite(), ico_crown(), ico_paw())], '/tmp/m1.jpg')
+    sheet([pil(p) for p in (trap(), trap(True), lantern(), rbell(), menhir(), heron_fly(0), heron_fly(1), heron_fly(2), ball(0), mound(), track(0), track(1), track(2), splash(), ico_eye(), ico_bite(), ico_crown(), ico_paw())], '/tmp/m1.jpg')
     if not os.path.exists(os.path.join(OUT, 'altar_i.webp')): import places; pil(places.altar()).save(os.path.join(OUT, 'altar_i.webp'))
     sheet(list(cards().values()), '/tmp/m2.jpg', 5, (300, 400)); sheet([*icons().values(), *map(pil, portraits().values())], '/tmp/m3.jpg', 5, (300, 280), (60, 56, 80))

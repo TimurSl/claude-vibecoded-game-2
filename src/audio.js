@@ -1,6 +1,6 @@
 // Звук: живые инструменты и фолей. Музыка дороги и погони идёт в одной сетке, погоня подмешивается по опасности.
 const LEN = { menu: 32 * 3 * 60 / 104, travel: 80, danger: 80, beyond: 80 };
-const ONE = 'ui_click ui_open tool deny mount river erase step0 step1 step2 wade0 wade1 start tick win lose aim stab raise slam soul_out soul_in wrong take place chime portal escape heart bell roar fly ball clink leap dig howl fake tongue jump caw mark clean herd wink down up bite flip flock'.split(' ');
+const ONE = 'ui_click ui_open tool deny mount river erase step0 step1 step2 wade0 wade1 start tick win lose aim stab raise slam soul_out soul_in wrong take place chime portal escape heart bell roar fly ball clink leap dig howl fake tongue jump caw mark clean herd wink down up bite flip flock trap snap lure puff'.split(' ');
 const LOOPS = ['quill_loop', 'wild_loop', 'water_loop', 'blot_loop', 'rain_loop'];
 let ctx, master, mus, sfx, buf = {}, tracks = {}, loops = {}, cur = null, last = {}; const load = k => fetch(`assets/audio/${k}.mp3`).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => { buf[k] = b; }).catch(() => { });
 const get = (k, d) => { try { const v = localStorage.getItem('kartograf.' + k); return v === null ? d : +v; } catch { return d; } };

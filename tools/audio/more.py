@@ -33,4 +33,8 @@ if __name__ == '__main__':
     mk('bite', 1.3, lambda M: (M.put(hit('Snare2-HitNS_v5*'), .003, 0, .15, .6), M.put(hit('Claves1_Hit_v3*'), .01, 0, .1, .8), M.put(hit('BDrumNewhit_v6*'), .02, 0, .3, .9), M.put(grains(.25, 30, 600, 3500, .01, .04, 1.4), .03, 0, .1), M.play(tb, 36, .02, .4, .8)), .9, .5)
     mk('flip', 1.8, lambda M: (M.put(paper(.7, 1.6), 0, -.3, .15), M.put(paper(.5, 1.4), .35, .4, .15), M.put(glide(trv, 62, .9, [(0, 0), (.5, 12), (1, -5)], .6), .05, 0, .4)), .75, .6)
     mk('flock', 3.2, lambda M: ([M.play(hn, n, t, .5, .75) for n, t in ((62, .02), (62, .34), (69, .66))], M.play(hn, 65, 1.0, 1.3, .7), M.play(hn, 50, 1.0, 1.3, .6), M.put(grains(1.6, 150, 90, 700, .02, .07, 1.6, .8), .5, 0, .2)), .75, 1)
+    mk('trap', .9, lambda M: (M.put(hit('Ratchet1-Crank_v1*')[:int(.4 * SR)], 0, 0, .1, .8), M.put(cut(hit('Anvil_Hit1_v1*'), .5, [(0, 1), (1, 0)]), .34, 0, .15, .35)), .55, .4)
+    mk('snap', 1.4, lambda M: (M.put(cut(hit('Anvil_Hit1_v3*'), .9, [(0, 1), (1, 0)]), .003, 0, .3, .8), M.put(hit('Snare2-HitNS_v6*'), .003, 0, .15, .5), M.put(hit('BrakeDrum1_Hammer_v3*'), .01, 0, .25, .5), M.play(tim, 38, .01, .5, .8)), .92, .6)
+    mk('lure', 3.4, lambda M: (run(M, gl, (81, 86, 88, 93), .16, 2, .4), run(M, harp, (57, 62, 69, 74, 81), .12, 2, .5), M.put(glide(fl, 81, 2.2, [(0, -3), (.4, 2), (1, 0)], .45), .3, 0, .9, .8), M.play(va, 62, .1, 2.4, .4)), .65, 1.3)
+    mk('puff', .9, lambda M: M.put(bf(white(.5), 300, 2400) * curve(.5, [(0, 0), (.2, 1), (1, 0)]) * .5, 0, 0, .2), .4, .4)
     y = loopify(rain(8.5), 1); save(f'{OUT}/rain_loop.mp3', y / np.abs(y).max() * .5, 7)
