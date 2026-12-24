@@ -9,9 +9,19 @@ export const TOOLS = {
   mount:  { r: 4.6, cost: 1.0, key: 3, type: MOUNT },
   river:  { r: 3.0, cost: 0.7, key: 4, type: WATER },
   erase:  { r: 5.0, cost: 0.4, key: 5 },
+  mark:   { r: 3.4, cost: 8, key: 6, stamp: true },         // чернильная метка: не убивает, но зверя теперь видно
+  down:   { r: 3.0, cost: 0, key: 7, stamp: true },         // раз за партию Картограф сам спускается в зверя
   forest: { r: 5.4, cost: 1, type: FOREST, gen: true },
 };
-export const TOOL_IDS = ['strike', 'stomp', 'mount', 'river', 'erase'];
+export const TOOL_IDS = ['strike', 'stomp', 'mount', 'river', 'erase', 'mark', 'down'];
+
+export const RITES = ['crystals', 'bells', 'circle', 'herd'];       // что нужно сделать, чтобы открылся портал
+export const LAWS = ['night', 'rain', 'flock', 'turn', 'kin'];      // закон острова на эту партию
+// Картографы: радиус и цена укола, скорость чернил, с какими законами не сочетается
+export const HUNTERS = { scribe: { r: 2.7, cost: 18, regen: 1, no: [] }, tracker: { r: 3.7, cost: 13, regen: 1.15, no: ['rain', 'night'] }, lamp: { r: 2.7, cost: 15, regen: 1.15, no: ['night'] } };
+export const ABIL = { bear: [15, 0], heron: [20, 4], hedgehog: [13, 2.4], wolf: [22, 0], hare: [9, .5], toad: [13, 0], badger: [18, 3.5], fox: [22, 0] };   // откат и длительность
+export const FLY = 1, BALL = 2, DIG = 4, INK = 8;                   // приметы зверя: летит, клубок, под землёй, в чернилах
+export const JUMP_CD = 25, JUMP_R = 11, PING_CD = 32, CAW_CD = 12, LIE_CD = 18, DOWN_T = 20, BITE_R = 3.8, MARK_MAX = 3, RAVEN_V = 17, HEAVY = 45;
 
 export const INK_MAX = 100, INK_REGEN = 2.4, INK_SOUL = 30, INK_WRONG = 10;
 export const AIM_T = .75, RAISE_T = .7, STRIKE_CD = 1.1, WRONG_CD = 4.5, STOMP_CD = 6;
@@ -20,7 +30,8 @@ export const MOUNT_BUILD = 10, MOUNT_REST = 70, MOUNT_NEAR = 20;  // первы�
 export const CLEAR_R = 26;                   // после открытия портала вокруг алтаря горы не растут
 export const WALK = 6.3, RUN = 10.2;          // зверь никогда не бегает просто так
 export const VIEW = 27;                      // дальше зверь видит только чистый лист
-export const HOLD = 1.8;                     // сколько стоять у кристалла и у алтаря
+export const SPARE = [0, 2, 1, 1, 1];           // запасные жизни, общие на всю компанию
+export const HOLD = 2.2;                     // сколько стоять у кристалла и у алтаря
 export const ALTAR_R = 6.5, GRAB_R = 3.2, PORTAL_R = 4.6;
 export const CRYSTALS = 5, CROWD = 6;        // зверей каждого вида
 

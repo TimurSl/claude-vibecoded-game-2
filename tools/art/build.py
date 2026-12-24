@@ -3,7 +3,7 @@
 import json, os, sys, time
 from PIL import Image
 from paint import *
-import nature, heroes, beasts, places, sheets, beyond, hunt
+import nature, heroes, beasts, places, sheets, beyond, hunt, more
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'img')
 
@@ -69,6 +69,8 @@ def main():
         p = beyond.sign(i); k = 1.3; A.add(f'sign{i}', p.rgba(0, out=(int(p.w * k), int(p.h * k))), 58 * k, 58 * k, 13 / 116 / k)
         p = beyond.stele(i); k = 1.25; A.add(f'stele{i}', p.rgba(2.6, out=(int(p.w * k), int(p.h * k))), 75 * k, 199 * k, 7.2 / 210 / k)
     p = beyond.hand(); k = 1.2; A.add('hand', p.rgba(2.4, out=(int(p.w * k), int(p.h * k))), 8 * k, 594 * k, 29 / 600 / k)
+    for n, p, k, ax, ay, u in (('rbell', more.rbell(), 1.5, 44, 176, 7.4 / 190), ('menhir', more.menhir(), 1.5, 85, 204, 9 / 220), ('mound', more.mound(), 1.3, 75, 78, 4.6 / 150), ('mark', more.splash(), 1, 64, 64, 2.4 / 130), *((f'track{i}', more.track(i), .6, 50, 50, 1.5 / 100) for i in range(3)), *((f'ball{i}', more.ball(i), 1.2, 65, 104, 3.9 / 116) for i in range(2)), *((f'fly{i}', more.heron_fly(i), 1, 200, 210, 13 / 400) for i in range(3)), *((f'raven{i}', places.raven(i), 1, 100, 130, 5.4 / 200) for i in range(4))):
+        A.add(n, p.rgba(0 if n[:5] in ('track', 'mark') else 2.6, out=(int(p.w * k), int(p.h * k))), ax * k, ay * k, u / k)
     A.pack(meta)
 
     A = Atlas('heroes')
@@ -103,6 +105,9 @@ def main():
         web(n, trim(p.rgba(3, out=(int(p.w * k), int(p.h * k))), 0, 0)[0], 90)
     for n in ('bear', 'heron', 'wolf'):
         R, F = beasts.BEASTS[n](); im = trim(heroes.cutout(R.compose(F[8][1]), 4), 0, 0)[0]; web('beast_' + n, resize_rgba(im, (im.shape[1] // 2, im.shape[0] // 2)), 90)
+    for n, p, k in (('altar_i', places.altar(), 1.5), ('rbell', more.rbell(), 1.3), ('menhir', more.menhir(), 1.1), ('ico_paw', more.ico_paw(), 1), ('ico_crown', more.ico_crown(), 1.2), ('ico_eye', more.ico_eye(), 1.3), ('ico_bite', more.ico_bite(), 1.3), ('mark', more.splash(), 1), *((n, p, 1.5) for n, p in more.portraits().items())):
+        web(n, trim(p.rgba(3, out=(int(p.w * k), int(p.h * k))), 0, 0)[0], 90)
+    for n, im in {**more.cards(), **more.icons()}.items(): im = im if n[:2] in ('ri', 'la', 'ca') else im.crop(im.getbbox()); im.thumbnail((380, 420)); im.save(os.path.join(OUT, n + '.webp'), quality=88, method=5)
     g = sheets.ground()          # каналы раскладываем в два RGB-файла: альфа в webp портит данные
     web('ground', g[..., :3], 90); web('ground2', np.dstack([g[..., 3], g[..., 0], g[..., 4]]), 90)
     json.dump(meta, open(os.path.join(OUT, 'sprites.json'), 'w'), separators=(',', ':'))

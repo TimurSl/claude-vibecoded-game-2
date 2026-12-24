@@ -55,8 +55,14 @@ export class Land {
     const R = CLEAR_R, i0 = Math.max(0, x - R | 0), i1 = Math.min(W - 1, x + R | 0), j0 = Math.max(0, z - R | 0), j1 = Math.min(H - 1, z + R | 0);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (dist(i + .5, j + .5, x, z) < R) { const k = j * W + i; if (!this.keep[k]) this.keep[k] = 2; if (this.born[k]) this.back(k); } this.ver++; return [i0, j0, i1, j1];
   }
-  /** Запись из журнала комнаты: мазок, осыпание или расчистка у алтаря. */
+  /** Медведь проламывает горы. */
+  crush(x, z, R) {
+    const i0 = Math.max(0, x - R | 0), i1 = Math.min(W - 1, x + R | 0), j0 = Math.max(0, z - R | 0), j1 = Math.min(H - 1, z + R | 0); let hit = false;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i; if (this.type[k] !== MOUNT || dist(i + .5, j + .5, x, z) > R) continue; if (this.born[k]) this.back(k); else this.type[k] = MEADOW; hit = true; } if (hit) this.ver++; return hit ? [i0, j0, i1, j1] : null;
+  }
+  /** Запись из журнала комнаты: мазок, осыпание, пролом или расчистка у алтаря. */
   play([op, p, sid, id], blot = -1) {
+    if (op === 'crush') return this.crush(p[0], p[1], p[2]);
     if (op === 'melt') return this.melt(p); if (op === 'hold') return this.hold(p[0], p[1]);
     let box = null; for (let i = 0; i + 3 < p.length; i += 2) { const b = this.seg(op, p[i], p[i + 1], p[i + 2], p[i + 3], blot, id, sid); if (b) box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; } return box;
   }

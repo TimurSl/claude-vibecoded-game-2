@@ -24,7 +24,7 @@ export const textures = tex;
 // общие юниформы: одна земля, одно время, одна Клякса на всех
 export function makeUniforms() {
   return {
-    uTime: { value: 0 }, uBlot: { value: 0 }, uDusk: { value: 0 }, uVeil: { value: 1 }, uView: { value: VIEW }, uEye: { value: new T.Vector3(W / 2, 0, H / 2) }, uUp: { value: new T.Vector3(0, 1, 0) }, uMap: { value: 0 }, uFlip: { value: new T.Vector2() },
+    uTime: { value: 0 }, uBlot: { value: 0 }, uDusk: { value: 0 }, uVeil: { value: 1 }, uView: { value: VIEW }, uEye: { value: new T.Vector3(W / 2, 0, H / 2) }, uUp: { value: new T.Vector3(0, 1, 0) }, uMap: { value: 0 }, uFlip: { value: new T.Vector2() }, uLamp: { value: new T.Vector4(0, 0, 1, 0) },
     uFires: { value: Array.from({ length: 8 }, () => new T.Vector4(-999, -999, 0, 0)) },
     tNature: { value: tex.nature }, tPlaces: { value: tex.places }, tHeroes: { value: tex.heroes }, tBeasts: { value: tex.beasts }, tG1: { value: tex.g1 }, tG2: { value: tex.g2 }, tPar: { value: tex.par }, tGrid: { value: null }, tAux: { value: null },
   };
@@ -32,7 +32,7 @@ export function makeUniforms() {
 
 const COMMON = /* glsl */`
 precision highp float;
-uniform float uTime, uBlot, uDusk, uVeil, uView, uMap; uniform vec3 uEye; uniform vec4 uFires[8];
+uniform float uTime, uBlot, uDusk, uVeil, uView, uMap; uniform vec3 uEye; uniform vec4 uLamp; uniform vec4 uFires[8];
 uniform sampler2D tG1, tG2, tGrid, tAux;
 const vec3 PAPER = vec3(.957,.905,.785), INK = vec3(.17,.12,.10);
 float veilAt(vec2 p, float far) {               // 0 — видно, 1 — чистый лист
@@ -41,6 +41,8 @@ float veilAt(vec2 p, float far) {               // 0 — видно, 1 — чи�
   for (int i = 0; i < 8; i++) if (uFires[i].z > 0.) v = min(v, smoothstep(9., 17., length(p - uFires[i].xy) + n * .6));
   return v;
 }
+// ночь на листе: темно всюду, кроме круга света (xy — центр, z — радиус, w — сила темноты)
+vec3 lampLight(vec3 c, vec2 p) { float d = length(p - uLamp.xy), k = uLamp.w * smoothstep(uLamp.z * .62, uLamp.z, d); vec3 n = vec3(dot(c, vec3(.3, .55, .15))) * vec3(.20, .22, .46) + vec3(.012, .012, .04); return mix(c * mix(vec3(1.), vec3(1.12, 1.02, .80), step(.5, uLamp.z - 1.) * uLamp.w * .8), n, k); }
 vec3 fireLight(vec2 p) { float s = 0.; for (int i = 0; i < 8; i++) { float d = length(p - uFires[i].xy); s += uFires[i].z * exp(-d * d * .010) * (.92 + .08 * sin(uTime * 9. + float(i) * 2.)); } return vec3(1., .56, .22) * min(s, 1.4); }
 vec3 mood(vec3 c, vec2 p) {                      // день, вечер, чернильные сумерки
   vec3 day = vec3(1.05, 1.02, .97), eve = vec3(1.07, .87, .72), nig = vec3(.58, .57, .80);
@@ -74,7 +76,7 @@ void main() {
   if (vM.x < .5) c = texture(tNature, u); else if (vM.x < 1.5) c = texture(tPlaces, u); else if (vM.x < 2.5) c = texture(tHeroes, u); else c = texture(tBeasts, u);
   if (c.a < .01) discard;
   vec3 k = c.rgb / c.a;
-  if (uMap > .5) { float l = dot(k, vec3(.3, .55, .15)); k = mix(k, vec3(l) * vec3(1.02, .93, .78) + .03, .28); k *= vC.rgb; }
+  if (uMap > .5) { float l = dot(k, vec3(.3, .55, .15)); k = mix(k, vec3(l) * vec3(1.02, .93, .78) + .03, .28); k = lampLight(k * vC.rgb, vW.xz); }
   else { float g = texture(tG1, gl_FragCoord.xy / 700.).b; k = mood(k * vC.rgb, vW.xz) * (.965 + .07 * g); k = mix(k, vec3(1., .97, .9), vM.w); k = mix(k, PAPER * mix(1., .72, uDusk), vV * .85); }
   float a = c.a * vM.z * (1. - vV * vV); o = vec4(k * a, a);
 }`;
@@ -151,7 +153,7 @@ const MV = /* glsl */`precision highp float; uniform mat4 projectionMatrix, view
 const MF = COMMON + /* glsl */`
 uniform sampler2D tPar; uniform vec2 uFlip; in vec2 vP; out vec4 o; float line(float v, float c, float w) { return 1. - smoothstep(0., max(w, fwidth(v) * 1.5), abs(v - c)); }
 void main() {
-  vec2 p = vP; vec2 uv = (p * ${PAR.u.toFixed(2)} + ${PAR.m}.) / vec2(${PAR.w}., ${PAR.h}.); vec3 c = texture(tPar, uv).rgb;
+  vec2 p = vP, p0 = vP; vec2 uv = (p * ${PAR.u.toFixed(2)} + ${PAR.m}.) / vec2(${PAR.w}., ${PAR.h}.); vec3 c = texture(tPar, uv).rgb;
   if (p.x > 0. && p.y > 0. && p.x < ${W}. && p.y < ${H}.) {
     p = mix(p, vec2(${W}., ${H}.) - p, uFlip);          // по ту сторону листа всё наоборот
     vec3 a = texture(tG1, p / 70.).rgb, b = texture(tG2, p / 80.).rgb, f = texture(tG1, p / 19.).rgb; vec2 wp = p + (vec2(b.g, a.r) - .5) * 3.4 + (vec2(f.r, texture(tG1, p.yx / 19.).r) - .5) * 1.5; vec4 g = texture(tGrid, clamp(wp / vec2(${W}., ${H}.), .001, .999)); vec3 par = c;
@@ -162,7 +164,7 @@ void main() {
     float wet = texture(tAux, p / vec2(${W}., ${H}.)).g; c = mix(c, c * vec3(.62, .62, .80), wet * .6);
     float bl = blotAt(p); if (uBlot > .001) { c *= mix(vec3(1.), vec3(.66, .56, .58), smoothstep(-.06, 0., bl)); vec3 k = vec3(.075, .06, .10) + smoothstep(.60, .72, texture(tG1, p / 40. + uTime * .005).r) * .06 * vec3(.6, .5, .9); c = mix(c, k, smoothstep(-.004, .006, bl)); }
   }
-  o = vec4(c, 1.);
+  o = vec4(lampLight(c, p0), 1.);
 }`;
 export function makeSheet(uni) {
   const x0 = -PAR.m / PAR.u, z0 = -PAR.m / PAR.u, x1 = (PAR.w - PAR.m) / PAR.u, z1 = (PAR.h - PAR.m) / PAR.u, g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1]), 3)); g.setIndex([0, 2, 1, 0, 3, 2]);

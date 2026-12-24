@@ -5,7 +5,7 @@
 import { Room } from './shared/room.js';
 
 const ABC = 'АБВГДЕЖЗИКЛМНПРСТУФХЭЮЯ', LAT = 'abvgdejziklmnprstufhqwy';
-const peerId = c => 'kartograf-v1-' + [...c].map(q => LAT[ABC.indexOf(q)] || 'x').join('');
+const peerId = c => 'kartograf-v2-' + [...c].map(q => LAT[ABC.indexOf(q)] || 'x').join('');
 const q = new URLSearchParams(location.search);
 let served = null;
 export async function hasServer() { if (served === null) { if (q.has('p2p')) served = false; else try { const r = await fetch('api/ping', { cache: 'no-store' }); served = r.ok && (await r.json()).game === 'kartograf'; } catch { served = false; } } return served; }
@@ -20,12 +20,12 @@ function hostRoom(code, onmsg) { const out = new Map(); const room = new Room(co
 
 export function local({ name, role, onmsg }) {
   const h = hostRoom('', onmsg); onmsg({ k: 'hi', id: 'me', code: '' }); h.room.join('me', name);
-  if (role === 'carto') for (let i = 0; i < 3; i++) h.room.addBot(); else { const b = h.room.addBot(); h.room.addBot(); h.room.msg('me', { k: 'seat', id: b }); }
-  h.room.msg('me', { k: 'start' }); return { kind: 'local', code: '', id: 'me', room: h.room, send: m => h.room.msg('me', m), close: h.stop };
+  if (role === 'carto') for (let i = 0; i < 3; i++) h.room.addBot(); else { const b = h.room.addBot(); h.room.addBot(); h.room.addBot(); h.room.msg('me', { k: 'seat', id: b }); }
+  return { kind: 'local', code: '', id: 'me', room: h.room, send: m => h.room.msg('me', m), close: h.stop };
 }
 /** Живой фон меню: охота, в которую играют боты. */
 export function attract(onmsg) {
-  const h = hostRoom('', onmsg), r = h.room; r.join('me', 'зритель'); r.players.get('me').spec = true; const b = r.addBot(); for (let i = 0; i < 3; i++) r.addBot(); r.carto = b; r.begin(); r.finish = () => r.begin(); return { room: r, close: h.stop };
+  const h = hostRoom('', onmsg), r = h.room; r.join('me', 'зритель'); r.players.get('me').spec = true; const b = r.addBot(); for (let i = 0; i < 3; i++) r.addBot(); r.carto = b; const go = () => { r.phase = 'lobby'; r.begin(0, { law: ['rain', 'flock', 'kin', 'turn'][Math.random() * 4 | 0], hunts: 'scribe' }); }; go(); r.finish = () => { if (r.phase === 'play') { r.phase = 'end'; setTimeout(go, 50); } }; return { room: r, close: h.stop };
 }
 
 async function viaServer({ code, name, onmsg, onclose }) {

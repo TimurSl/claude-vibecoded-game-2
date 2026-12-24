@@ -107,8 +107,25 @@ def glove(P, x, y, k=1.0, flip=1):
     for a, b in ((14, -16), (12, -1), (22, 16)): P.line([pt(a, b), pt(a + 6, b + 5)], 1.3)
 
 
-def cartographer(w=460, h=470):
-    P = Paint(w, h, 2, 401); r = P.rng; cx = 230
+def pawface(P, cx, cy, R):
+    """Лицо Следопыта: медная пластина с отпечатком лапы."""
+    d = ring(cx, cy, R, 28); m = P.shape(d); P.base(m, .3); P.wash(m, '#c98a4a', .8, edge=1.0, flow=1.2); P.wash(m, '#4a2434', .7, edge=0, grad=((cx - R * .3, cy - R * .5), (cx + R, cy + R), 0, 1)); P.contour(d, 3); P.contour(ring(cx, cy, R * .84, 28), 1.6)
+    for i in range(24): a = i / 24 * 6.283; P.line([(cx + math.cos(a) * R * .87, cy + math.sin(a) * R * .87), (cx + math.cos(a + .07) * R * .96, cy + math.sin(a + .07) * R * .96)], 1.6, curve=False)
+    for x, y, a, b in ((0, .24, .38, .30), (-.52, -.12, .15, .19), (-.2, -.42, .16, .21), (.2, -.42, .16, .21), (.52, -.12, .15, .19)): q = ring(cx + x * R, cy + y * R, a * R, 14, b / a); k = P.shape(q); P.a *= (1 - k)[..., None]; P.wash(k, '#1c1430', 1.6, edge=.6); P.contour(q, 2.2)
+    for x in (-.14, .14): e = P.shape(ring(cx + x * R, cy + .22 * R, R * .07, 10)); P.a *= (1 - e)[..., None]; P.wash(e, '#ffd24a', .5)
+
+
+def moonface(P, cx, cy, R):
+    """Лицо Смотрителя: горящая луна."""
+    d = ring(cx, cy, R, 28); m = P.shape(d); P.base(m, .3); P.wash(m, '#241c4a', 1.6, edge=.8); P.contour(d, 3); stars(P, m, 26, .3)
+    for i in range(16): a = i / 16 * 6.283; k = .98 if i % 2 else .86; q = [(cx + math.cos(a - .1) * R * .62, cy + math.sin(a - .1) * R * .62, 1), (cx + math.cos(a) * R * k, cy + math.sin(a) * R * k, 1), (cx + math.cos(a + .1) * R * .62, cy + math.sin(a + .1) * R * .62, 1)]; z = P.shape(q, 3); P.a *= (1 - z)[..., None]; P.wash(z, '#e8a23c', .9, warp=.2); P.contour(q, 1.4, n=3)
+    q = ring(cx, cy, R * .64, 24); z = P.shape(q); P.a *= (1 - z)[..., None]; P.wash(z, '#ffe08a', .7, edge=1.1); P.wash(z, '#c0621f', .6, edge=0, grad=((cx - R * .2, cy - R * .4), (cx + R * .6, cy + R * .7), 0, 1)); P.contour(q, 2.6)
+    for sg in (-1, 1): x = cx + sg * R * .25; e = P.shape([(x - R * .15, cy - R * .06), (x, cy - R * .17), (x + R * .15, cy - R * .06), (x, cy + R * .03)]); P.a = np.maximum(P.a, e[..., None] * absorb('#17101f'))
+    P.line([(cx - R * .26, cy + R * .26), (cx, cy + R * .36), (cx + R * .26, cy + R * .26)], 3.4)
+
+
+def cartographer(w=460, h=470, kind='scribe'):
+    P = Paint(w, h, 2, 401); r = P.rng; cx = 230; ROBE, RSH = {'scribe': (globals()['ROBE'], globals()['RSH']), 'tracker': ('#3f5a3c', '#10201c'), 'lamp': ('#5a2f52', '#1c0d24')}[kind]
     # воротник из свёрнутых карт
     for i, (a, L) in enumerate(((-2.78, 196), (-2.46, 214), (-.68, 214), (-.36, 196))):
         x0, y0 = cx + math.cos(a) * 60, 292 + math.sin(a) * 40; x1, y1 = cx + math.cos(a) * L, 292 + math.sin(a) * L; nx, ny = -math.sin(a) * 13, math.cos(a) * 13
@@ -122,7 +139,7 @@ def cartographer(w=460, h=470):
     m, s = fill(P, hood, ROBE, 60, RSH, ((.34, .5), (.58, .55)), line=3.2, k=1.15); stars(P, m, 50, .1)
     fill(P, ring(cx + 130, 74, 9, 12), GOLD, 8, '#5a2434', line=2.2); P.line([(cx + 60, 54), (cx + 20, 34), (cx - 20, 34)], 1.8)
     q = [(cx, 48), (cx + 52, 60), (cx + 92, 112), (cx + 101, 176), (cx + 86, 236), (cx + 50, 270), (cx, 279), (cx - 50, 270), (cx - 86, 236), (cx - 101, 176), (cx - 92, 112), (cx - 52, 60)]; mm = P.shape(q); P.a *= (1 - mm)[..., None]; P.wash(mm, '#120f24', 1.8, edge=.4); goldline(P, q, 3, None, True)
-    face(P, cx, 170, 82); return P
+    {'scribe': face, 'tracker': pawface, 'lamp': moonface}[kind](P, cx, 170, 82); return P
 
 
 def hand(w=470, h=600):
