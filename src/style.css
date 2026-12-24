@@ -7,7 +7,7 @@ body.carto, body.end, body.lobby { background: #10122c url(../assets/img/void.we
 #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: 0; touch-action: none; }
 #mapback { position: fixed; display: none; border-radius: 4px; box-shadow: 0 18px 50px 6px rgba(90, 110, 220, .35), 0 6px 30px 4px rgba(4, 4, 16, .9); } .carto #mapback, .end #mapback { display: block; } .lobby #cv { visibility: hidden; }
 #over { position: fixed; display: none; overflow: visible; pointer-events: none; } .carto #over, .end #over { display: block; }
-#brush { fill: none; stroke: #2b1f1a; stroke-width: 2.2px; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; }
+#brush { fill: none; stroke: #2b1f1a; stroke-width: 2.2px; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; } #brush.no { stroke: #b3261e; stroke-width: 4px; fill: rgba(179, 38, 30, .16); }
 .trail { fill: none; stroke-width: 1.15; stroke-linecap: round; stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw 5s ease-in-out forwards; } .halo { fill: none; stroke: #f3e6c6; stroke-width: 2.1; opacity: .5; } @keyframes draw { to { stroke-dashoffset: 0; } }
 button, input { font: inherit; color: inherit; } button { cursor: pointer; border: 0; background: none; } button:disabled { opacity: .45; cursor: default; } button:focus-visible, input:focus-visible { outline: 3px solid #d9942f; outline-offset: 2px; border-radius: 8px; }
 h2 { font-size: 30px; font-weight: 400; line-height: 1.15; } h3 { font-size: 20px; font-weight: 400; }

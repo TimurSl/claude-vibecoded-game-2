@@ -207,7 +207,7 @@ export class Sheet {
       const nl = []; for (const k of this.live) { let busy = false; for (let c = 0; c < 4; c++) { const d = this.tg[c][k] - this.vs[c][k]; if (Math.abs(d) > .004) { this.vs[c][k] += d * Math.min(1, dt * 5); busy = true; } else this.vs[c][k] = this.tg[c][k]; this.gd[k * 4 + c] = this.vs[c][k] * 255; } this.wet[k] = Math.max(0, this.wet[k] - dt * .42); this.ad[k * 4 + 1] = this.wet[k] * 255; if (busy || this.wet[k] > 0) nl.push(k); else this.act[k] = 0; }
       this.live = nl; this.gt.needsUpdate = this.at.needsUpdate = true;
     }
-    for (const o of this.grow) { if (o.d > 0) { o.d -= dt; continue; } if (o.to) { if (o.g === 0 && this.onGrow) this.onGrow(o); o.g = Math.min(1, o.g + dt * 2.4); if (o.g >= 1) this.grow.delete(o); } else { o.g = Math.max(0, o.g - dt * 4); if (o.g <= 0) this.grow.delete(o); } }
+    for (const o of this.grow) { if (o.d > 0) { o.d -= dt; continue; } if (o.to) { if (o.g === 0 && this.onGrow) this.onGrow(o); o.g = Math.min(1, o.g + dt * 2.4); if (o.g >= 1) this.grow.delete(o); } else { const rock = o.k?.startsWith('mount'); if (rock && o.g === 1) this.onFall?.(o); o.g = Math.max(0, o.g - dt * (rock ? 1.5 : 4)); if (o.g <= 0) this.grow.delete(o); } }
   }
   bil(c, x, z) { const A = this.vs[c]; x = clamp(x - .5, 0, W - 1.01); z = clamp(z - .5, 0, H - 1.01); const i = x | 0, j = z | 0, u = x - i, v = z - j, k = j * W + i; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + W] * (1 - u) + A[k + W + 1] * u) * v; }
   y(x, z) { const w = this.bil(0, x, z); return this.bil(1, x, z) * 4.6 - w * .75 + Math.sin(x * .11 + 1.3) * Math.cos(z * .13) * .45 * (1 - w); }

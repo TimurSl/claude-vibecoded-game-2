@@ -1,6 +1,6 @@
 // Комната: вся логика охоты. Работает и в Node, и в браузере хозяина, и в одиночной игре.
-import { W, H, WATER, MOUNT, FOREST, TOOLS, KINDS, NAMES, CROWD, CRYSTALS, INK_MAX, INK_REGEN, INK_SOUL, INK_WRONG, AIM_T, RAISE_T, STRIKE_CD, WRONG_CD, STOMP_CD, HOLD, ALTAR_R, GRAB_R, PORTAL_R, clamp, dist } from './const.js';
-import { makeWorld } from './land.js';
+import { W, H, WATER, MOUNT, FOREST, TOOLS, KINDS, NAMES, CROWD, CRYSTALS, INK_MAX, INK_REGEN, INK_SOUL, INK_WRONG, AIM_T, RAISE_T, STRIKE_CD, WRONG_CD, STOMP_CD, HOLD, ALTAR_R, GRAB_R, PORTAL_R, MOUNT_MAX, MOUNT_LIFE, MOUNT_REST, clamp, dist } from './const.js';
+import { makeWorld, resting } from './land.js';
 import { herd, wander, soulBrain, hunterBrain } from './bots.js';
 
 const TICK = 1 / 20, f1 = v => Math.round(v * 10) / 10, rnd = (a, b) => a + Math.random() * (b - a);
@@ -47,7 +47,7 @@ export class Room {
   // --- начало партии -----------------------------------------------------
   begin(seed) {
     seed = seed || (Math.random() * 1e6 | 0) + 1; const w = makeWorld(seed), ks = []; for (const k of KINDS) for (let i = 0; i < CROWD; i++) ks.push(k); ks.sort(() => Math.random() - .5);
-    const n = Math.max(1, this.walkers().length), g = this.g = { w, T: [0, 640, 540, 480, 440][Math.min(4, n)], p: 0, t: 0, back: 0, ink: INK_MAX, segs: [], ents: new Map(), eid: 1, gaze: [W / 2, H / 2], cry: w.crystals.map(c => ({ i: c.i, x: c.x, z: c.z, by: null, done: false })), aims: [], slams: [], born: [], scares: [], cd: 0, lock: 0, scd: 0, last: 0, portal: false, stat: { strikes: 0, wrong: 0, souls: 0 } };
+    const n = Math.max(1, this.walkers().length), g = this.g = { w, T: [0, 640, 540, 480, 440][Math.min(4, n)], p: 0, t: 0, back: 0, ink: INK_MAX, segs: [], hills: [], peaks: [], hid: 0, hw: 0, ents: new Map(), eid: 1, gaze: [W / 2, H / 2], cry: w.crystals.map(c => ({ i: c.i, x: c.x, z: c.z, by: null, done: false })), aims: [], slams: [], born: [], scares: [], cd: 0, lock: 0, scd: 0, last: 0, portal: false, stat: { strikes: 0, wrong: 0, souls: 0 } };
     for (const k of ks) this.spawn(k, true); this.phase = 'play'; for (const p of this.players.values()) { p.brain = null; p.ent = null; if (p.id !== this.carto && !p.spec) this.enter(p); }
     for (const p of this.players.values()) if (!p.bot) this.send(p.id, this.beginMsg(p)); this.lobby();
   }
@@ -70,15 +70,20 @@ export class Room {
 
   // --- перо, кулак, горы и реки --------------------------------------------
   draw(m) {
-    const g = this.g, T = TOOLS[m.tool]; if (!T || T.gen || !Array.isArray(m.p)) return; const pts = m.p.map(Number).filter(isFinite).slice(0, 80), no = () => this.send(this.carto, this.ev('noink'));
+    const g = this.g, T = TOOLS[m.tool]; if (!T || T.gen || !Array.isArray(m.p)) return; const pts = m.p.map(Number).filter(isFinite).slice(0, 80), hill = m.tool === 'mount', id = hill ? Math.max(g.hid + 1, m.n | 0) : 0, sid = m.s | 0, no = () => this.send(this.carto, this.ev('noink', hill ? { n: id } : {}));
     if (T.stamp) {
       const [x, z] = pts; if (!(x >= 0 && z >= 0 && x <= W && z <= H) || g.ink < T.cost || (m.tool === 'strike' ? g.cd > 0 || g.lock > 0 : g.scd > 0)) return no(); g.ink -= T.cost;
       if (m.tool === 'strike') { g.cd = STRIKE_CD; g.stat.strikes++; g.aims.push({ x, z, t: AIM_T }); this.all(this.ev('aim', { x: f1(x), z: f1(z) })); } else { g.scd = STOMP_CD; g.slams.push({ x, z, t: RAISE_T }); this.all(this.ev('raise', { x: f1(x), z: f1(z) })); }
       for (const p of this.players.values()) if (p.bot && p.ent) p.brain?.sense?.(m.tool, x, z); return;
     }
-    const out = []; for (let i = 0; i + 3 < pts.length; i += 2) { const L = Math.min(60, dist(pts[i], pts[i + 1], pts[i + 2], pts[i + 3])), c = Math.max(.12, L) * T.cost; if (g.ink - c < -4) { no(); break; } g.ink -= this.land().seg(m.tool, pts[i], pts[i + 1], pts[i + 2], pts[i + 3], g.p) ? c : c * .4; if (!out.length) out.push(f1(pts[i]), f1(pts[i + 1])); out.push(f1(pts[i + 2]), f1(pts[i + 3])); }
-    if (out.length < 4) return; const s = [m.tool, out, m.s | 0]; g.segs.push(s); this.all({ k: 'seg', s }, this.carto);
+    if (hill && resting(g.peaks, g.t, [...pts.slice(0, 2), ...pts.slice(-2)], .6)) return no(); const out = []; let size = 0; for (let i = 0; i + 3 < pts.length; i += 2) { const q = [m.tool, pts[i], pts[i + 1], pts[i + 2], pts[i + 3], g.p], n = this.land().size(...q, sid), c = n * T.cost; if (g.ink - c < -4) { no(); break; } this.land().seg(...q, id, sid); g.ink -= c; size += n; if (!out.length) out.push(f1(pts[i]), f1(pts[i + 1])); out.push(f1(pts[i + 2]), f1(pts[i + 3])); }
+    if (out.length < 4) return; const s = hill ? [m.tool, out, sid, id] : [m.tool, out, sid]; g.segs.push(s); this.all({ k: 'seg', s }, this.carto); if (hill) { g.hid = id; g.hw += size; g.hills.push({ id, t: g.t, w: size }); g.peaks.push({ t: g.t, q: [...out.slice(0, 2), ...out.slice(-2)] }); this.crumble(); }
     const L = this.land(); for (const e of g.ents.values()) if (L.solid(e.x, e.z)) { const [x, z] = L.free(e.x, e.z, (a, b) => !L.solid(a, b) && !L.solid(a - 1, b) && !L.solid(a + 1, b) && !L.solid(a, b - 1) && !L.solid(a, b + 1)); e.x = x; e.z = z; e.path = null; if (e.soul) this.send(e.soul, { k: 'tp', x: f1(x), z: f1(z), hop: 1 }); this.all(this.ev('hop', { i: e.id })); }
+  }
+  /** Горы не вечны: осыпаются по возрасту, а сверх общего предела — начиная с самых старых. */
+  crumble() {
+    const g = this.g, H = g.hills, ids = []; while (g.peaks.length && g.t - g.peaks[0].t > MOUNT_REST) g.peaks.shift(); while (H.length && (g.t - H[0].t > MOUNT_LIFE || g.hw > MOUNT_MAX)) { const h = H.shift(); g.hw = H.length ? g.hw - h.w : 0; ids.push(h.id); }
+    if (ids.length) { this.land().melt(ids); g.segs.push(['melt', ids]); this.all({ k: 'seg', s: ['melt', ids] }); }
   }
   stab(a) {
     const g = this.g, hit = [...g.ents.values()].filter(e => dist(e.x, e.z, a.x, a.z) < TOOLS.strike.r); let souls = 0, wrong = 0;
@@ -97,7 +102,7 @@ export class Room {
   tick(dt) {
     const g = this.g, L = this.land(), a = g.w.altar; g.t += dt; g.cd -= dt; g.lock -= dt; g.scd -= dt; g.ink = Math.min(INK_MAX, g.ink + INK_REGEN * (.65 + .35 * this.walkers().length) * dt);
     if (g.portal) g.p = Math.min(1, g.p + g.rush * dt); else { const q = Math.max(0, (g.t - 45) / (g.T - 45)); g.p = clamp(Math.pow(q, 1.12) - g.back, 0, 1); }
-    for (const s of g.scares) s.t -= dt; g.scares = g.scares.filter(s => s.t > 0); for (const q of g.aims) if ((q.t -= dt) <= 0) { this.stab(q); if (this.phase !== 'play') return; } g.aims = g.aims.filter(q => q.t > 0); for (const q of g.slams) if ((q.t -= dt) <= 0) this.slam(q); g.slams = g.slams.filter(q => q.t > 0); for (const b of g.born) if ((b.t -= dt) <= 0) this.spawn(b.kind); g.born = g.born.filter(b => b.t > 0);
+    this.crumble(); for (const s of g.scares) s.t -= dt; g.scares = g.scares.filter(s => s.t > 0); for (const q of g.aims) if ((q.t -= dt) <= 0) { this.stab(q); if (this.phase !== 'play') return; } g.aims = g.aims.filter(q => q.t > 0); for (const q of g.slams) if ((q.t -= dt) <= 0) this.slam(q); g.slams = g.slams.filter(q => q.t > 0); for (const b of g.born) if ((b.t -= dt) <= 0) this.spawn(b.kind); g.born = g.born.filter(b => b.t > 0);
     for (const p of this.players.values()) if (p.bot) { const c = p.id === this.carto; if (!p.brain || (p.brain.kind === 'carto') !== c) p.brain = c ? hunterBrain(this, p) : soulBrain(this, p); p.brain.step(dt); if (this.phase !== 'play') return; }
     for (const e of g.ents.values()) if (!e.soul) wander(this, e, dt);
 
@@ -117,7 +122,7 @@ export class Room {
   }
   hunter(k, x, z, r) { const c = this.players.get(this.carto); if (c?.bot) c.brain?.hear?.(k, x, z, r); }
   /** Все пять на месте: алтарь виден всем, Клякса рвётся к нему. Теперь можно и паниковать. */
-  portal() { const g = this.g; g.portal = true; g.rush = Math.max(.012, (.97 - g.p) / 48); this.all(this.ev('portal', { x: f1(g.w.altar.x), z: f1(g.w.altar.z) })); this.hunter('portal', g.w.altar.x, g.w.altar.z, 5); }
+  portal() { const g = this.g; g.portal = true; g.rush = Math.max(.012, (.97 - g.p) / 48); const s = ['hold', [f1(g.w.altar.x), f1(g.w.altar.z)]]; this.land().hold(...s[1]); g.segs.push(s); this.all({ k: 'seg', s }); this.all(this.ev('portal', { x: s[1][0], z: s[1][1] })); this.hunter('portal', g.w.altar.x, g.w.altar.z, 5); }
 
   snap() {
     const g = this.g, base = { k: 's', t: f1(g.t), b: Math.round(g.p * 1e4) / 1e4, i: Math.round(g.ink), a: this.crowd() }, full = { ...base, w: this.who(), g: [f1(g.gaze[0]), f1(g.gaze[1])] }, mv = g.cry.filter(c => !c.done && !c.by && c.mv).map(c => [c.i, f1(c.x), f1(c.z)]); if (mv.length) full.c = mv;

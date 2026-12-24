@@ -17,6 +17,7 @@ export class Stage {
   world(w) {
     this.sheet?.dispose(); this.w = w; this.sheet = new Sheet(w, this.uni); this.intro = 5; this.intro2 = 0; this.fx.length = this.aims.length = this.fists.length = this.fly.length = 0; this.h.path = []; this.h.on = 0; this.h.lift = 1; this.zoom = 1; this.pan = [0, 0]; this.look.x = w.altar.x; this.look.z = w.altar.z; this.uni.uBlot.value = 0;
     const busy = w.marks.map(q => this.turn(q.x, q.z)); this.rose = [[21, 21], [219, 21], [21, 139], [219, 139]].map(([x, z]) => [Math.min(...busy.map(b => dist(b[0], b[1], x, z))), x, z]).sort((a, b) => b[0] - a[0])[0];
+    this.sheet.onFall = o => { if (this.mode !== 'map' && dist(o.x, o.z, this.look.x, this.look.z) < 40) this.puff(o.x, o.z + .3, 1.5, 3); };
     this.sheet.onGrow = o => { if (this.mode !== 'map' && dist(o.x, o.z, this.look.x, this.look.z) < 40) this.puff(o.x, o.z + .3, o.k.startsWith('mount') ? 1.7 : .7, 1); };
   }
   resize() {

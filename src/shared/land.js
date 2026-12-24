@@ -1,11 +1,14 @@
 // Лист карты как сетка 240×160: рисование, проходимость, поиск пути, рождение острова.
-import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, LANDMARKS, SIGNS, CRYSTALS, rng, vnoise, clamp, dist } from './const.js';
+import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, LANDMARKS, SIGNS, CRYSTALS, CLEAR_R, MOUNT_BUILD, MOUNT_REST, MOUNT_NEAR, rng, vnoise, clamp, dist } from './const.js';
 
 export class Land {
   constructor() {
     this.type = new Uint8Array(W * H);
     this.road = new Uint8Array(W * H);
-    this.keep = new Uint8Array(W * H);        // священные места: ни гор, ни рек, ни леса
+    this.keep = new Uint8Array(W * H);        // 1 — священные места: ни гор, ни рек, ни леса; 2 — только без гор
+    this.born = new Int32Array(W * H);        // номер мазка, поставившего здесь гору; 0 — гора природная или её нет
+    this.under = new Uint8Array(W * H);       // что было под нарисованной горой
+    this.hills = new Map();                   // номер мазка → { box, sid }
     this.fall = new Float32Array(W * H);      // когда Клякса дойдёт до клетки (0 — край, 1 — алтарь)
     this.ver = 0;
   }
@@ -15,24 +18,47 @@ export class Land {
   fallAt(x, z) { const i = this.idx(x, z); return i < 0 ? -1 : this.fall[i]; }
   inBlot(x, z, p) { return this.fallAt(x, z) < p; }
 
-  /** Мазок-отрезок. Возвращает затронутый прямоугольник или null. */
-  seg(tool, x0, z0, x1, z1, blot = -1) {
-    const T = TOOLS[tool]; if (!T || T.stamp) return null;
-    const r = T.r, i0 = clamp(Math.floor(Math.min(x0, x1) - r - 1), 0, W - 1), i1 = clamp(Math.ceil(Math.max(x0, x1) + r + 1), 0, W - 1), j0 = clamp(Math.floor(Math.min(z0, z1) - r - 1), 0, H - 1), j1 = clamp(Math.ceil(Math.max(z0, z1) + r + 1), 0, H - 1);
-    const dx = x1 - x0, dz = z1 - z0, L = dx * dx + dz * dz; let hit = false;
+  /** Клетки под мазком, которые он изменит. Возвращает прямоугольник мазка. */
+  cells(tool, x0, z0, x1, z1, blot, fn) {
+    const T = TOOLS[tool], r = T.r, i0 = clamp(Math.floor(Math.min(x0, x1) - r - 1), 0, W - 1), i1 = clamp(Math.ceil(Math.max(x0, x1) + r + 1), 0, W - 1), j0 = clamp(Math.floor(Math.min(z0, z1) - r - 1), 0, H - 1), j1 = clamp(Math.ceil(Math.max(z0, z1) + r + 1), 0, H - 1);
+    const dx = x1 - x0, dz = z1 - z0, L = dx * dx + dz * dz;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const px = i + .5, pz = j + .5, t = L ? clamp(((px - x0) * dx + (pz - z0) * dz) / L, 0, 1) : 0, d = Math.hypot(px - x0 - dx * t, pz - z0 - dz * t);
       if (d > r * (.86 + .28 * vnoise(px * .35, pz * .35, 9))) continue;
-      const k = j * W + i; if (this.fall[k] < blot) continue;
-      const ty = this.type[k];
-      if (tool === 'road') { if (!this.road[k]) { this.road[k] = 1; if (ty === MOUNT || ty === FOREST) this.type[k] = MEADOW; hit = true; } continue; }
-      if (tool === 'erase') { if (ty || this.road[k]) { this.type[k] = MEADOW; this.road[k] = 0; hit = true; } continue; }
-      if (this.keep[k]) continue;
-      if (tool === 'forest' && (ty === WATER || ty === MOUNT || this.road[k])) continue;
-      if (ty !== T.type || this.road[k]) { this.type[k] = T.type; this.road[k] = 0; hit = true; }
+      const k = j * W + i, ty = this.type[k], rd = this.road[k]; if (this.fall[k] < blot) continue;
+      if (tool === 'erase') { if (ty || rd) fn(k, ty); continue; }
+      if (this.keep[k] === 1 || (this.keep[k] && T.type === MOUNT)) continue;
+      if (tool === 'forest' && (ty === WATER || ty === MOUNT || rd)) continue;
+      if (ty !== T.type || rd || this.born[k]) fn(k, ty);
     }
-    if (hit) this.ver++;
-    return hit ? [i0, j0, i1, j1] : null;
+    return [i0, j0, i1, j1];
+  }
+  /** Мазок-отрезок. Возвращает затронутый прямоугольник или null. Гора с номером id потом осыплется, без номера стоит вечно. */
+  seg(tool, x0, z0, x1, z1, blot = -1, id = 0, sid = 0) {
+    const T = TOOLS[tool]; if (!T || T.stamp) return null; const hill = T.type === MOUNT; let hit = false;
+    const box = this.cells(tool, x0, z0, x1, z1, blot, (k, ty) => { if (hill && id && ty !== MOUNT) this.under[k] = ty; this.type[k] = T.type || MEADOW; this.road[k] = 0; this.born[k] = hill ? id : 0; hit = true; });
+    if (!hit) return null; if (hill && id) this.hills.set(id, { box, sid }); this.ver++; return box;
+  }
+  /** Величина мазка в «шагах»: длина, но не меньше закрашенной площади. Иначе гора в один тап выходит даром. */
+  size(tool, x0, z0, x1, z1, blot = -1, sid = 0) {
+    let n = 0, hit = false; this.cells(tool, x0, z0, x1, z1, blot, k => { hit = true; if (!this.born[k] || this.hills.get(this.born[k])?.sid !== sid) n++; });
+    const len = Math.max(.12, dist(x0, z0, x1, z1)); return hit ? Math.max(len, n / (2 * TOOLS[tool].r)) : len * .4;
+  }
+  back(k) { this.type[k] = this.under[k]; this.born[k] = 0; }
+  /** Нарисованные горы осыпаются: под ними снова то, что было. */
+  melt(ids) {
+    let box = null; for (const id of ids) { const h = this.hills.get(id); if (!h) continue; this.hills.delete(id); const [i0, j0, i1, j1] = h.box; let hit = false; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i; if (this.born[k] === id) { this.back(k); hit = true; } } if (hit) box = box ? [Math.min(box[0], i0), Math.min(box[1], j0), Math.max(box[2], i1), Math.max(box[3], j1)] : h.box; }
+    if (box) this.ver++; return box;
+  }
+  /** Портал открыт: вокруг алтаря нарисованные горы рушатся и больше не растут, замуровать выход нельзя. */
+  hold(x, z) {
+    const R = CLEAR_R, i0 = Math.max(0, x - R | 0), i1 = Math.min(W - 1, x + R | 0), j0 = Math.max(0, z - R | 0), j1 = Math.min(H - 1, z + R | 0);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (dist(i + .5, j + .5, x, z) < R) { const k = j * W + i; if (!this.keep[k]) this.keep[k] = 2; if (this.born[k]) this.back(k); } this.ver++; return [i0, j0, i1, j1];
+  }
+  /** Запись из журнала комнаты: мазок, осыпание или расчистка у алтаря. */
+  play([op, p, sid, id], blot = -1) {
+    if (op === 'melt') return this.melt(p); if (op === 'hold') return this.hold(p[0], p[1]);
+    let box = null; for (let i = 0; i + 3 < p.length; i += 2) { const b = this.seg(op, p[i], p[i + 1], p[i + 2], p[i + 3], blot, id, sid); if (b) box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; } return box;
   }
   /** Ближайшая точка, где стоять можно. */
   free(x, z, ok) {
@@ -52,6 +78,12 @@ export class Land {
     else if (!bad(nx, nz)) { p.x = nx; p.z = nz; } else if (!bad(nx, p.z)) p.x = nx; else if (!bad(p.x, nz)) p.z = nz;
     return k;
   }
+}
+
+/** Отдыхает ли земля под мазком. peaks — недавние горы [{ t, q: [x0, z0, x1, z1] }]. Так одно место нельзя держать под горами вечно. */
+export function resting(peaks, now, [x0, z0, x1, z1], slack = 0) {
+  const far = (x, z, [a, b, c, d]) => { const u = c - a, v = d - b, L = u * u + v * v, t = L ? clamp(((x - a) * u + (z - b) * v) / L, 0, 1) : 0; return dist(x, z, a + u * t, b + v * t); };
+  return peaks.some(p => { const age = now - p.t; return age > MOUNT_BUILD + slack && age < MOUNT_REST - slack && Math.min(far(x0, z0, p.q), far(x1, z1, p.q)) < MOUNT_NEAR; });
 }
 
 const CS = 2, CW = W / CS, CH = H / CS, CN = CW * CH;

@@ -15,6 +15,9 @@ export const TOOL_IDS = ['strike', 'stomp', 'mount', 'river', 'erase'];
 
 export const INK_MAX = 100, INK_REGEN = 2.4, INK_SOUL = 30, INK_WRONG = 10;
 export const AIM_T = .75, RAISE_T = .7, STRIKE_CD = 1.1, WRONG_CD = 4.5, STOMP_CD = 6;
+export const MOUNT_MAX = 60, MOUNT_LIFE = 30;  // нарисованных гор на листе не больше стольких «шагов» длины, и стоят они столько секунд
+export const MOUNT_BUILD = 10, MOUNT_REST = 70, MOUNT_NEAR = 20;  // первые 10 с стену можно достраивать, потом до 70-й секунды рядом с ней новых гор не поставить
+export const CLEAR_R = 26;                   // после открытия портала вокруг алтаря горы не растут
 export const WALK = 6.3, RUN = 10.2;          // зверь никогда не бегает просто так
 export const VIEW = 27;                      // дальше зверь видит только чистый лист
 export const HOLD = 1.8;                     // сколько стоять у кристалла и у алтаря

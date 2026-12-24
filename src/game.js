@@ -1,11 +1,11 @@
 // Состояние охоты у игрока: принимает сообщения комнаты, водит своего зверя или руку Картографа.
-import { W, H, WATER, TOOLS, KINDS, WALK, RUN, INK_MAX, INK_REGEN, CRYSTALS, STOMP_CD, STRIKE_CD, clamp, dist } from './shared/const.js';
-import { makeWorld } from './shared/land.js';
+import { W, H, WATER, TOOLS, KINDS, WALK, RUN, INK_MAX, INK_REGEN, CRYSTALS, STOMP_CD, STRIKE_CD, MOUNT_REST, clamp, dist } from './shared/const.js';
+import { makeWorld, resting } from './shared/land.js';
 import * as A from './audio.js';
 
 export class Game {
   constructor(stage, ui) { this.st = stage; this.ui = ui; this.send = () => { }; this.names = new Map(); this.clear(); }
-  clear() { Object.assign(this, { ents: new Map(), who: new Map(), tagOf: new Map(), gaze: null, last: null, cry: [], blot: 0, ink: INK_MAX, role: null, on: false, over: false, free: false, mine: 0, star: 0, me: null, pen: null, joy: { x: 0, z: 0 }, keys: {}, run: false, pt: 0, sid: 1, sawSid: -1, n: 0, portal: null, lock: 0, scd: 0, cd: 0, left: [], fear: 0, aims: [], near: 0, vx: 0, vz: 0 }); }
+  clear() { Object.assign(this, { ents: new Map(), who: new Map(), tagOf: new Map(), gaze: null, last: null, cry: [], blot: 0, ink: INK_MAX, role: null, on: false, over: false, free: false, mine: 0, star: 0, me: null, pen: null, joy: { x: 0, z: 0 }, keys: {}, run: false, pt: 0, sid: 1, hid: 0, clock: 0, peaks: [], sawSid: -1, n: 0, portal: null, lock: 0, scd: 0, cd: 0, left: [], fear: 0, aims: [], near: 0, vx: 0, vz: 0 }); }
   /** За кем смотрит камера: свой зверь, а после гибели — кто-нибудь из своих. */
   focus() {
     if (this.role === 'carto') return null; const own = this.ents.get(this.mine); if (own && !this.free) return this.last = own;
@@ -14,7 +14,7 @@ export class Game {
   near2(x, z) { const f = this.focus(); if (!f) return { v: .7, pan: 0 }; const d = dist(f.rx, f.rz, x, z); return { v: clamp(1 - d / 48, 0, 1), pan: clamp((x - f.rx) / 30, -1, 1) }; }
 
   begin(m, me) {
-    this.clear(); this.me = me; this.role = m.role; this.on = true; const w = this.world = makeWorld(m.seed); this.L = w.land; for (const [t, p] of m.segs) for (let i = 0; i + 3 < p.length; i += 2) this.L.seg(t, p[i], p[i + 1], p[i + 2], p[i + 3]);
+    this.clear(); this.me = me; this.role = m.role; this.on = true; const w = this.world = makeWorld(m.seed); this.L = w.land; for (const s of m.segs) this.L.play(s);
     this.st.setFlip(this.role === 'carto' ? w.flip : [0, 0]); this.st.world(w); this.blot = m.p; this.st.uni.uBlot.value = m.p; this.st.uni.uDusk.value = clamp(m.p, 0, 1); this.ink = m.ink; this.n = m.n; if (m.portal) this.portal = w.altar;
     if (m.cry) this.cry = m.cry.map(([i, x, z, done, by]) => ({ i, x, z, rx: x, rz: z, done: !!done, by: by || null })); this.crowd(m.a, true); if (m.who) this.crew(m.who); this.mine = m.e || 0; this.st.mode = this.role === 'carto' ? 'map' : 'walk'; const f = this.focus(); if (f) { this.st.look.x = f.x; this.st.look.z = f.z; }
   }
@@ -32,9 +32,10 @@ export class Game {
       case 'ev': this.ev(m); break;
     }
   }
-  seg([tool, p, sid]) {
-    let box = null; for (let i = 0; i + 3 < p.length; i += 2) { const b = this.L.seg(tool, p[i], p[i + 1], p[i + 2], p[i + 3], this.blot); if (b) box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; }
-    if (box) this.st.sheet.refresh(...box); this.st.stroke(p); const n = this.near2(p[0], p[1]); if (n.v > .05 && box) { if (sid !== this.sawSid || Math.random() < .12) A.play(tool, { ...n, gap: .9 }); if (tool === 'mount') this.st.shake = Math.max(this.st.shake, n.v * n.v * 1.2); } this.sawSid = sid; this.quillV = .9 * n.v;
+  seg(s) {
+    const [tool, p, sid] = s, box = this.L.play(s, this.blot); if (box) this.st.sheet.refresh(...box);
+    if (tool === 'melt' || tool === 'hold') { if (box) { const n = this.role === 'carto' ? { v: .3 } : this.near2((box[0] + box[2]) / 2, (box[1] + box[3]) / 2); if (n.v > .05) A.play('mount', { ...n, v: n.v * .5, rate: .78, gap: 1.6 }); } return; }
+    this.st.stroke(p); const n = this.near2(p[0], p[1]); if (n.v > .05 && box) { if (sid !== this.sawSid || Math.random() < .12) A.play(tool, { ...n, gap: .9 }); if (tool === 'mount') this.st.shake = Math.max(this.st.shake, n.v * n.v * 1.2); } this.sawSid = sid; this.quillV = .9 * n.v;
   }
   ev(m) {
     const c = this.role === 'carto', S = this.st, U = this.ui, n = m.x !== undefined ? this.near2(m.x, m.z) : { v: 1 }, own = m.id !== undefined && m.id === this.me && !this.free, q = m.i !== undefined ? this.cry[m.i] : null, w = m.id !== undefined ? this.who.get(m.id) : null;
@@ -55,12 +56,12 @@ export class Game {
       case 'out': if (w) { w.lives = m.l; w.ent = 0; } S.soulOut(m.x, m.z, w?.c || 0); if (own) { this.mine = 0; A.play('soul_out'); U.flash('red'); S.shake = 2; } else A.play('soul_out', { v: .35 }); U.lives(this); break;
       case 'in': if (w) w.ent = m.i; S.soulIn(m.x, m.z, w?.c || 0); if (own) { this.mine = m.i; this.vx = this.vz = 0; const e = this.ents.get(m.i); if (e) { e.x = e.rx = m.x; e.z = e.rz = m.z; } S.intro2 = 2.5; A.play('soul_in'); } break;
       case 'hop': { const e = this.ents.get(m.i); if (e) { e.hop = .7; S.puff(e.rx, e.rz, 1, 3); } break; }
-      case 'noink': A.play('deny', { gap: .4 }); U.pulse('ink'); this.stopPen(); break;
+      case 'noink': if (m.n) { this.peaks = this.peaks.filter(p => p.n !== m.n); const b = this.L.melt([m.n]); if (b) S.sheet.refresh(...b); } A.play('deny', { gap: .4 }); U.pulse('ink'); this.stopPen(); break;
     }
   }
 
   update(dt) {
-    if (!this.on) return; for (const a of this.aims) a.t -= dt; this.aims = this.aims.filter(a => a.t > 0); this.lock = Math.max(0, this.lock - dt); this.scd = Math.max(0, this.scd - dt); this.cd = Math.max(0, this.cd - dt); const e = this.role === 'soul' && !this.free ? this.ents.get(this.mine) : null;
+    if (!this.on) return; this.clock += dt; while (this.peaks.length && this.clock - this.peaks[0].t > MOUNT_REST) this.peaks.shift(); for (const a of this.aims) a.t -= dt; this.aims = this.aims.filter(a => a.t > 0); this.lock = Math.max(0, this.lock - dt); this.scd = Math.max(0, this.scd - dt); this.cd = Math.max(0, this.cd - dt); const e = this.role === 'soul' && !this.free ? this.ents.get(this.mine) : null;
     if (e && !this.over) {
       let x = (this.keys.r ? 1 : 0) - (this.keys.l ? 1 : 0) + this.joy.x, z = (this.keys.d ? 1 : 0) - (this.keys.u ? 1 : 0) + this.joy.z; const m = Math.hypot(x, z), go = m > .15; if (go) { x /= m; z /= m; } else x = z = 0; const run = go && (this.run || this.keys.run), v = run ? RUN : WALK;
       // те же разгон и поворот, что у обычного зверя: со стороны не отличить
@@ -86,8 +87,11 @@ export class Game {
   flushPen() { const p = this.pen, k = .55; p.sx += (p.x - p.sx) * k; p.sz += (p.z - p.sz) * k; const d = dist(p.sx, p.sz, p.lx, p.lz); if (d < 1.1) return; const n = Math.ceil(d / 6); let ax = p.lx, az = p.lz; for (let i = 1; i <= n && p.down; i++) { const bx = p.lx + (p.sx - p.lx) * i / n, bz = p.lz + (p.sz - p.lz) * i / n; this.dab(ax, az, bx, bz); ax = bx; az = bz; } p.lx = p.sx; p.lz = p.sz; }
   dab(x0, z0, x1, z1) {
     const r = v => Math.round(v * 10) / 10; x0 = r(x0); z0 = r(z0); x1 = r(x1); z1 = r(z1);      // округляем сразу: у всех должна выйти одна и та же земля
-    const T = TOOLS[this.tool], c = Math.max(.12, dist(x0, z0, x1, z1)) * T.cost; if (this.ink - c < 0) { A.play('deny', { gap: .5 }); this.ui.pulse('ink'); this.stopPen(); return; }
-    const b = this.L.seg(this.tool, x0, z0, x1, z1, this.blot); this.ink -= b ? c : c * .4; if (b) { this.st.sheet.refresh(...b); if (this.fresh) { this.fresh = false; A.play(this.tool, { v: .5, gap: .5 }); } } this.send({ k: 'draw', tool: this.tool, p: [x0, z0, x1, z1], s: this.sid });
+    if (this.tool === 'mount' && this.tired(x0, z0, x1, z1)) { A.play('deny', { gap: .5 }); return; }
+    const c = this.L.size(this.tool, x0, z0, x1, z1, this.blot, this.sid) * TOOLS[this.tool].cost, id = this.tool === 'mount' ? ++this.hid : 0; if (this.ink - c < 0) { A.play('deny', { gap: .5 }); this.ui.pulse('ink'); this.stopPen(); return; }
+    const b = this.L.seg(this.tool, x0, z0, x1, z1, this.blot, id, this.sid); this.ink -= c; if (id && b) this.peaks.push({ n: id, t: this.clock, q: [x0, z0, x1, z1] }); if (b) { this.st.sheet.refresh(...b); if (this.fresh) { this.fresh = false; A.play(this.tool, { v: .5, gap: .5 }); } } this.send({ k: 'draw', tool: this.tool, p: [x0, z0, x1, z1], s: this.sid, n: id });
   }
+  /** Земля рядом с недавней стеной отдыхает: новая гора здесь пока не встанет. */
+  tired(...q) { return resting(this.peaks, this.clock, q); }
   stopPen() { if (this.pen) this.pen.down = false; }
 }

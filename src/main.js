@@ -139,7 +139,7 @@ let last = performance.now(), hudT = 0;
 function hud(dt) {
   hudT -= dt; const f = game.focus(), me = game.self;
   if (scr === 'carto') {
-    const p = game.pen, b = $('#brush'); if (p && b) { const [x, z] = stage.turn(p.x, p.z); b.setAttribute('cx', x); b.setAttribute('cy', z); b.setAttribute('r', TOOLS[game.tool].r); b.style.opacity = p.in ? 1 : 0; } cv.style.cursor = p?.in ? 'none' : '';
+    const p = game.pen, b = $('#brush'); if (p && b) { const [x, z] = stage.turn(p.x, p.z); b.setAttribute('cx', x); b.setAttribute('cy', z); b.setAttribute('r', TOOLS[game.tool].r); b.style.opacity = p.in ? 1 : 0; b.classList.toggle('no', game.tool === 'mount' && game.tired(p.x, p.z, p.x, p.z)); } cv.style.cursor = p?.in ? 'none' : '';
     if (hudT <= 0) { $('.pot i').style.setProperty('--v', clamp(game.ink / INK_MAX, 0, 1)); $('.inkbox').classList.toggle('low', game.ink < TOOLS.strike.cost); $('[data-tool=strike] .cd').style.setProperty('--v', clamp(game.lock / WRONG_CD, 0, 1)); $('[data-tool=stomp] .cd').style.setProperty('--v', clamp(game.scd / STOMP_CD, 0, 1)); const k = game.left.join(); if (k !== hud.k) { hud.k = k; $('.left').innerHTML = game.left.map(n => `<div class="${n ? '' : 'dead'}">${n ? img('soul4').repeat(n) : img('soul4')}</div>`).join(''); } }
   } else cv.style.cursor = '';
   if ((scr === 'walk' || scr === 'carto') && hudT <= 0) { hudT = .1; const pr = clamp(game.blot / .97, 0, 1), bl = $('.blot'); bl.style.setProperty('--v', pr); bl.classList.toggle('hot', pr > .7 || !!game.portal); }
