@@ -1,5 +1,5 @@
 // Комната: вся логика партии. Работает и в Node, и в браузере хозяина, и в одиночной игре.
-import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, BEASTS, LANDMARKS, HEROES, HERO_NAMES, INK_MAX, INK_REGEN, INK_POT, HP, SPEED, FIRE_LIFE, FIRE_SAFE, FIRE_HEAL, ALTAR_R, SAY_CD, clamp, dist, threeWords } from './const.js';
+import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, BEASTS, HEROES, HERO_NAMES, INK_MAX, INK_REGEN, INK_POT, HP, SPEED, FIRE_LIFE, FIRE_SAFE, FIRE_HEAL, ALTAR_R, CROW_CD, FEAR_TYPE, clamp, dist } from './const.js';
 import { makeWorld, findPath, coarse } from './land.js';
 import { walkerBrain, cartoBrain } from './bots.js';
 
@@ -50,7 +50,7 @@ export class Room {
       case 'again': if (id === this.host && this.phase === 'end') { this.rotate(); this.phase = 'lobby'; this.lobby(); } break;
       case 'pos': if (this.g && this.phase === 'play' && p.st !== 'down' && id !== this.carto && isFinite(m.x) && isFinite(m.z)) { const nx = clamp(+m.x, 0, W), nz = clamp(+m.z, 0, H), d = dist(p.x, p.z, nx, nz); if (d < 14) { p.km += d; p.x = nx; p.z = nz; p.dir = m.d < 0 ? -1 : 1; p.mv = m.m ? 1 : 0; } else this.send(id, { k: 'tp', x: p.x, z: p.z }); } break;
       case 'draw': if (id === this.carto && this.phase === 'play') this.draw(id, m); break;
-      case 'say': this.say(p, m.t); break;
+      case 'crow': this.crow(p); break;
       case 'skip': if (id === this.host && this.phase === 'play') this.finish(false, 'quit'); break;
     }
   }
@@ -61,7 +61,7 @@ export class Room {
   begin(seed) {
     seed = seed || (Math.random() * 1e6 | 0) + 1;
     const w = makeWorld(seed, this.level), n = Math.max(1, this.walkers().length);
-    this.g = { w, T: 450 - this.level * 25, p: 0, t: 0, push: 0, ink: INK_MAX, segs: [], fires: [], pots: w.pots.map((q, i) => ({ ...q, id: i, on: true, t: 0 })), shards: w.shards.map(s => ({ i: s.i, x: s.x, z: s.z, by: null, done: false })), beasts: w.beasts.map((b, i) => ({ id: i, kind: b.kind, x: b.x, z: b.z, hx: b.x, hz: b.z, dir: 1, st: 'idle', t: Math.random() * 3, tgt: null, path: null, pi: 0, rp: 0, cd: 0, mv: 0 })), said: [], stat: { ink: 0, foiled: 0, hits: 0, notes: 0, revives: 0 }, roads: [], last: 0 };
+    this.g = { w, T: 450 - this.level * 25, p: 0, t: 0, push: 0, ink: INK_MAX, segs: [], fires: [], pots: w.pots.map((q, i) => ({ ...q, id: i, on: true, t: 0 })), shards: w.shards.map(s => ({ i: s.i, x: s.x, z: s.z, by: null, done: false })), beasts: w.beasts.map((b, i) => ({ id: i, kind: b.kind, x: b.x, z: b.z, hx: b.x, hz: b.z, dir: 1, st: 'idle', t: Math.random() * 3, tgt: null, path: null, pi: 0, rp: 0, cd: 0, mv: 0 })), stat: { ink: 0, foiled: 0, hits: 0, notes: 0, revives: 0 }, roads: [], last: 0 };
     if (n === 1 && this.level === 1) this.g.beasts.splice(-1, 1);
     this.phase = 'play'; this.won = false; let i = 0;
     for (const p of this.players.values()) { Object.assign(p, { hp: HP, st: 'ok', carry: -1, sayT: 0, inv: 2, downT: 0, helpT: 0, healT: 0, blotT: 0, km: 0, trail: [], brain: null }); this.place(p, i++); if (!p.bot) this.send(p.id, this.beginMsg(p)); }
@@ -70,13 +70,15 @@ export class Room {
   place(p, i = Math.random() * 6) { const a = this.g.w.altar, q = i * 1.256 + .4; p.x = a.x + Math.cos(q) * 6; p.z = a.z + 3 + Math.sin(q) * 3.4; }
   beginMsg(p) {
     const g = this.g, c = p.id === this.carto;
-    return { k: 'begin', seed: g.w.seed, level: g.w.level, carto: this.carto, role: c ? 'carto' : 'walker', x: f1(p.x), z: f1(p.z), T: g.T, segs: g.segs, fires: g.fires.map(f => ({ id: f.id, x: f.x, z: f.z, t: f.t })), shards: g.shards.map(s => ({ i: s.i, x: f1(s.x), z: f1(s.z), done: s.done, by: s.by })), pots: g.pots.map(q => [q.id, f1(q.x), f1(q.z), q.on ? 1 : 0]), p: g.p, ink: g.ink, said: g.said.slice(-6) };
+    return { k: 'begin', seed: g.w.seed, level: g.w.level, carto: this.carto, role: c ? 'carto' : 'walker', x: f1(p.x), z: f1(p.z), T: g.T, segs: g.segs, fires: g.fires.map(f => ({ id: f.id, x: f.x, z: f.z, t: f.t })), shards: g.shards.map(s => ({ i: s.i, x: f1(s.x), z: f1(s.z), done: s.done, by: s.by })), pots: g.pots.map(q => [q.id, f1(q.x), f1(q.z), q.on ? 1 : 0]), p: g.p, ink: g.ink };
   }
   ev(e, d = {}, to) { const m = { k: 'ev', e, ...d }; if (to) this.send(to, m); else this.all(m); }
 
-  say(p, t) {
-    t = threeWords(t); if (!t || this.phase === 'lobby' || p.sayT > 0 || (p.id === this.carto && this.phase === 'play')) return; p.sayT = SAY_CD; const m = { k: 'say', id: p.id, t }; this.all(m);
-    if (this.g) { this.g.stat.notes++; this.g.said.push({ id: p.id, t, x: f1(p.x), z: f1(p.z), at: this.g.t }); const c = this.players.get(this.carto); if (c?.bot && c.brain) c.brain.hear(p, t); }
+  /** Ворон носит картинки: знак зверя, знак места, просьбу. Нужен только рядом с ботами, люди переговариваются голосом. */
+  crow(p, m) {
+    const c = this.players.get(this.carto), g = this.g; if (!g || this.phase !== 'play' || p.sayT > 0 || p.id === this.carto || !(c?.bot || p.bot)) return false; p.sayT = CROW_CD;
+    if (!m) { const L = g.w.land, b = g.beasts.find(q => q.tgt === p.id && (q.st === 'chase' || q.st === 'attack')), sh = g.shards.find(q => !q.done && !q.by && dist(q.x, q.z, p.x, p.z) < 22); m = { b: b?.kind || null, t: b ? 'help' : L.at(p.x, p.z) === WATER && !L.roadAt(p.x, p.z) ? 'swim' : sh ? 'wall' : 'where' }; }
+    let k = -1, d = 24; g.w.marks.forEach((q, i) => { const e = dist(q.x, q.z, p.x, p.z); if (e < d) { d = e; k = i; } }); m.m = k; this.all({ k: 'crow', id: p.id, b: m.b || null, m: k, t: m.t }); g.stat.notes++; if (c?.bot && c.brain) c.brain.hear(p, m); return true;
   }
 
   /** Кусок мазка: точки [x,z,x,z…]. Чернила считаем здесь же. */
@@ -147,9 +149,9 @@ export class Room {
   }
 
   // --- звери --------------------------------------------------------------
-  pass(kind) { const g = this.g, bl = BEASTS[kind].blocked, L = g.w.land; return coarse(L, (t, rd, k) => (bl.includes(t) && !rd) || L.fall[k] < g.p ? 0 : 1); }
-  okAt(b, x, z) { const L = this.g.w.land, i = L.idx(x, z); if (i < 0 || L.fall[i] < this.g.p) return false; return L.road[i] === 1 || !BEASTS[b.kind].blocked.includes(L.type[i]); }
-  scared(b, x, z) { return b.kind === 'wolf' && this.g.fires.some(f => dist(f.x, f.z, x, z) < FIRE_SAFE); }
+  pass(kind) { const g = this.g, bl = FEAR_TYPE[g.w.fear[kind]], L = g.w.land; return coarse(L, (t, rd, k) => (t === bl && !rd) || L.fall[k] < g.p ? 0 : 1); }
+  okAt(b, x, z) { const L = this.g.w.land, i = L.idx(x, z); if (i < 0 || L.fall[i] < this.g.p) return false; return L.road[i] === 1 || L.type[i] !== FEAR_TYPE[this.g.w.fear[b.kind]]; }
+  scared(b, x, z) { return this.g.w.fear[b.kind] === 'fire' && this.g.fires.some(f => dist(f.x, f.z, x, z) < FIRE_SAFE); }
   move(b, tx, tz, v, dt) {
     const d = dist(b.x, b.z, tx, tz); if (d < .3) return true; const s = Math.min(d, v * dt), nx = b.x + (tx - b.x) / d * s, nz = b.z + (tz - b.z) / d * s;
     const inside = !this.okAt(b, b.x, b.z);
@@ -157,7 +159,7 @@ export class Room {
     if (Math.abs(tx - b.x) > .4) b.dir = tx > b.x ? 1 : -1; b.mv = 1; return d < 1;
   }
   follow(b, v, dt) { if (!b.path || b.pi >= b.path.length) { b.mv = 0; return true; } const [x, z] = b.path[b.pi]; if (this.move(b, x, z, v, dt) || dist(b.x, b.z, x, z) < 1.4) b.pi++; return b.pi >= b.path.length; }
-  sees(b, p) { const L = this.g.w.land, d = dist(b.x, b.z, p.x, p.z), hid = L.at(p.x, p.z) === FOREST && !L.roadAt(p.x, p.z); return p.st !== 'down' && d < (hid ? 6 : BEASTS[b.kind].sight) && !L.inBlot(p.x, p.z, this.g.p) && !(this.scared(b, p.x, p.z)); }
+  sees(b, p) { const L = this.g.w.land, d = dist(b.x, b.z, p.x, p.z); return p.st !== 'down' && d < BEASTS[b.kind].sight && !L.inBlot(p.x, p.z, this.g.p) && !(this.scared(b, p.x, p.z)); }
 
   beast(b, dt) {
     const g = this.g, L = g.w.land, B = BEASTS[b.kind]; b.t -= dt; b.cd = Math.max(0, b.cd - dt); b.rp -= dt;
@@ -177,7 +179,7 @@ export class Room {
     }
     // погоня
     b.boost = Math.max(0, (b.boost || 0) - dt); b.slow = Math.max(0, (b.slow || 0) - dt); if (!tg || tg.st === 'down') { b.st = 'idle'; b.t = 1.5; b.cd = 2; b.tgt = null; return; }
-    const d = dist(b.x, b.z, tg.x, tg.z), vis = this.sees(b, tg) || (d < B.sight * 1.5 && !(L.at(tg.x, tg.z) === FOREST && !L.roadAt(tg.x, tg.z) && d > 6) && !this.scared(b, tg.x, tg.z)); b.lost = vis ? 0 : b.lost + dt;
+    const d = dist(b.x, b.z, tg.x, tg.z), vis = this.sees(b, tg) || (d < B.sight * 1.5 && !this.scared(b, tg.x, tg.z)); b.lost = vis ? 0 : b.lost + dt;
     if (b.lost > 1.8) { this.foil(b); return; }
     if (b.rp <= 0) { b.rp = .45 + Math.random() * .15; const r = findPath(L, b.x, b.z, tg.x, tg.z, this.pass(b.kind), 1500); b.path = r.path; b.pi = Math.min(1, r.path.length - 1); b.noway = !r.ok || r.len > 40 + d * 2.6; }
     b.stuck = b.noway ? b.stuck + dt : Math.max(0, b.stuck - dt * 2); if (b.stuck > 3.2) { this.foil(b); return; }
@@ -189,7 +191,7 @@ export class Room {
 
   finish(win, why = '') {
     if (this.phase !== 'play') return; this.phase = 'end'; this.won = win; const g = this.g;
-    this.all({ k: 'end', win, why, name: g.w.name, n: g.shards.filter(s => s.done).length, time: Math.round(g.t), stat: { ...g.stat, ink: Math.round(g.stat.ink) }, level: this.level, trails: this.walkers().map(p => ({ id: p.id, name: p.name, hero: p.hero, km: Math.round(p.km), t: p.trail })), said: g.said.slice(-60), b: g.p, shards: g.shards.map(s => ({ i: s.i, x: f1(s.x), z: f1(s.z), done: s.done })) });
+    this.all({ k: 'end', win, why, n: g.shards.filter(s => s.done).length, time: Math.round(g.t), stat: { ...g.stat, ink: Math.round(g.stat.ink) }, level: this.level, trails: this.walkers().map(p => ({ id: p.id, name: p.name, hero: p.hero, km: Math.round(p.km), t: p.trail })), b: g.p, shards: g.shards.map(s => ({ i: s.i, x: f1(s.x), z: f1(s.z), done: s.done })) });
     this.lobby();
   }
 }

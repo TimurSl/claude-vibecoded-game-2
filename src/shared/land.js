@@ -1,5 +1,5 @@
 // Лист карты как сетка 240×160: рисование, проходимость, поиск пути, рождение острова.
-import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, LANDMARKS, rng, vnoise, clamp, dist } from './const.js';
+import { W, H, MEADOW, WATER, MOUNT, FOREST, TOOLS, LANDMARKS, FEARS, SIGNS, rng, vnoise, clamp, dist } from './const.js';
 
 export class Land {
   constructor() {
@@ -79,7 +79,6 @@ export function findPath(land, x0, z0, x1, z1, cost, limit = 3200) {
 /** Тип клетки 2×2 для поиска пути: берём самое непроходимое из четырёх. */
 export function coarse(land, fn) { return u => { const i = (u % CW) * CS, j = (u / CW | 0) * CS; let m = 0, bad = 0; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const k = (j + b) * W + i + a, c = fn(land.type[k], land.road[k], k); if (!c) bad++; else m += c; } return bad > 1 ? 0 : m / (4 - bad); }; }
 
-const NAMES1 = ['Тихой', 'Сонной', 'Дырявой', 'Забытой', 'Кривой', 'Последней', 'Мокрой', 'Чужой', 'Седой', 'Весёлой'], NAMES2 = ['Цапли', 'Кляксы', 'Чайки', 'Калоши', 'Похлёбки', 'Бабушки', 'Рыбы', 'Дороги', 'Надежды', 'Лужи'];
 
 /** Рождение острова из зерна. Одинаково у всех. */
 export function makeWorld(seed, level = 1) {
@@ -101,7 +100,7 @@ export function makeWorld(seed, level = 1) {
   }
   while (shards.length < 3) shards.push({ x: 30 + shards.length * 80, z: 30 + shards.length * 40, i: shards.length });
   const marks = []; guard = 0;
-  for (const kind of r.shuffle(Object.keys(LANDMARKS)).slice(0, 7)) {
+  for (const kind of r.shuffle(LANDMARKS).slice(0, 7)) {
     for (let t = 0; t < 400; t++) {
       const x = r.range(20, W - 20), z = r.range(24, H - 14), k = 1 - t / 400;
       if (dist(x, z, altar.x, altar.z) < 26 || shards.some(s => dist(x, z, s.x, s.z) < 19) || marks.some(m => dist(x, z, m.x, m.z) < 46 * (.4 + .6 * k))) continue;
@@ -129,5 +128,7 @@ export function makeWorld(seed, level = 1) {
   const more = ['bear', 'heron', 'bear', 'wolf', 'heron', 'wolf', 'bear'];
   for (let i = 0; i < 1 + level && i < more.length; i++) { let x, z, t = 0; do { x = r.range(16, W - 16); z = r.range(16, H - 16); } while (dist(x, z, altar.x, altar.z) < 44 && t++ < 60); add(more[i], x, z); }
   const spots = []; for (let t = 0; spots.length < 16 && t < 900; t++) { const x = r.range(14, W - 14), z = r.range(14, H - 14); if (L.at(x, z) === MOUNT || L.at(x, z) === WATER || L.fallAt(x, z) < .16 || dist(x, z, altar.x, altar.z) < 16 || spots.some(s => dist(x, z, s.x, s.z) < 24)) continue; spots.push({ x, z }); }
-  return { seed, level, land: L, altar, shards, marks, beasts, pots: spots.slice(0, 8), spots, name: `Остров ${r.pick(NAMES1)} ${r.pick(NAMES2)}` };
+  // Картограф сидит по ту сторону листа: у него всё перевёрнуто, а вместо предметов и зверей — знаки
+  const g = r.shuffle(Array.from({ length: SIGNS }, (_, i) => i)); marks.forEach((m, i) => { m.sign = g[i]; }); const bs = { bear: g[7], heron: g[8], wolf: g[9] }, fs = r.shuffle(FEARS), fear = { bear: fs[0], heron: fs[1], wolf: fs[2] }, flip = r.pick([[1, 0], [0, 1], [1, 1]]);
+  return { seed, level, flip, bsign: bs, fear, land: L, altar, shards, marks, beasts, pots: spots.slice(0, 8), spots };
 }

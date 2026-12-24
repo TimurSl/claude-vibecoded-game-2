@@ -1,14 +1,12 @@
-// Боты: путники, которые ходят по дорогам и жалуются в три слова, и картограф, который их слушает.
-import { W, H, WATER, MOUNT, FOREST, TOOLS, BEASTS, LANDMARKS, SPEED, clamp, dist } from './const.js';
+// Боты: путники ходят по дорогам и шлют воронов с картинками, картограф-бот эти картинки читает.
+import { W, H, WATER, MOUNT, FOREST, TOOLS, SPEED, clamp, dist } from './const.js';
 import { findPath, coarse } from './land.js';
 
-const CRY = { bear: 'МЕДВЕДЬ! НУЖНА РЕКА!', heron: 'ЦАПЛЯ! РИСУЙ ЛЕС!', wolf: 'ВОЛКИ! НУЖЕН КОСТЁР!' };
-const pick = a => a[Math.random() * a.length | 0];
 
 export function walkerBrain(room, me) {
   const seen = new Set(), M = { kind: 'walker', goal: null, path: null, pi: 0, rp: 0, idle: 1 + Math.random() * 2, roadT: -1, talk: 3 + Math.random() * 3, cried: {} };
   const g = () => room.g, L = () => room.g.w.land;
-  const say = (t, cd = 7) => { if (M.talk > 0 || me.sayT > 0) return false; room.say(me, t); M.talk = cd + Math.random() * 3; return true; };
+  const say = (t, cd = 7, b = null) => { if (M.talk > 0 || me.sayT > 0) return false; room.crow(me, { t, b }); M.talk = cd + Math.random() * 3; return true; };
   const near = () => { let b = null, d = 20; for (const m of g().w.marks) { const q = dist(m.x, m.z, me.x, me.z); if (q < d) { d = q; b = m; } } return b; };
   const cost = coarseCost(room);
   const go = (x, z, why) => { const r = findPath(L(), me.x, me.z, x, z, cost(), 5200); M.goal = { x, z, why }; M.path = r.path; M.pi = 1; M.ok = r.ok; return r; };
@@ -18,11 +16,11 @@ export function walkerBrain(room, me) {
     // угроза
     const th = G.beasts.filter(b => (b.st === 'chase' || b.st === 'attack') && b.tgt === me.id).sort((p, q) => dist(p.x, p.z, me.x, me.z) - dist(q.x, q.z, me.x, me.z))[0];
     if (th) {
-      if (!(M.cried[th.kind] > G.t)) { M.talk = 0; if (say(CRY[th.kind], 3)) M.cried[th.kind] = G.t + 9; else M.talk = .5; }
-      else if (M.talk <= 0) { const n = near(); say(n ? `${BEASTS[th.kind].name} ${LANDMARKS[n.kind].where}!` : pick(['СПАСИ НАС БЫСТРЕЕ!', 'ОН УЖЕ БЛИЗКО!', 'РИСУЙ РИСУЙ РИСУЙ!']), 6); }
+      if (!(M.cried[th.kind] > G.t)) { M.talk = 0; if (say('help', 3, th.kind)) M.cried[th.kind] = G.t + 9; else M.talk = .5; }
+      else if (M.talk <= 0) say('help', 6, th.kind);
       if (M.rp <= 0) {
         M.rp = .7; let best = null, bs = -1e9;
-        for (let i = 0; i < 14; i++) { const q = i / 14 * 6.283, r = 13, x = clamp(me.x + Math.cos(q) * r, 5, W - 5), z = clamp(me.z + Math.sin(q) * r, 5, H - 5); if (land.solid(x, z) || land.inBlot(x, z, G.p + .03)) continue; let s = dist(x, z, th.x, th.z) * 1.4 - dist(x, z, a.x, a.z) * (me.carry >= 0 ? .5 : .06); const ty = land.at(x, z); if (ty === FOREST && th.kind !== 'wolf') s += 9; if (ty === WATER) s += th.kind === 'bear' ? 3 : -12; if (G.fires.some(f => dist(f.x, f.z, x, z) < 7)) s += 22; if (s > bs) { bs = s; best = [x, z]; } }
+        for (let i = 0; i < 14; i++) { const q = i / 14 * 6.283, r = 13, x = clamp(me.x + Math.cos(q) * r, 5, W - 5), z = clamp(me.z + Math.sin(q) * r, 5, H - 5); if (land.solid(x, z) || land.inBlot(x, z, G.p + .03)) continue; let s = dist(x, z, th.x, th.z) * 1.4 - dist(x, z, a.x, a.z) * (me.carry >= 0 ? .5 : .06); const ty = land.at(x, z); const fr = G.w.fear[th.kind]; if (ty === FOREST) s += fr === 'forest' ? 11 : -2; if (ty === WATER) s += fr === 'river' ? 3 : -12; if (fr === 'fire' && G.fires.some(f => dist(f.x, f.z, x, z) < 7)) s += 22; if (s > bs) { bs = s; best = [x, z]; } }
         if (best) go(best[0], best[1], 'flee');
       }
       walk(dt, 1); return;
@@ -34,20 +32,19 @@ export function walkerBrain(room, me) {
     const pot = G.pots.find(o => o.on && dist(o.x, o.z, me.x, me.z) < 15), want = me.carry >= 0 ? 'altar' : down ? 'help' : sh ? 'shard' : pot ? 'pot' : null;
     if (want && (M.goal?.why !== want || M.rp <= 0)) {
       M.rp = 1.6; const t = want === 'altar' ? a : want === 'help' ? down : want === 'shard' ? sh : pot, r = go(t.x, t.z + (want === 'altar' ? 2 : 0), want);
-      if (want === 'altar' && !M.told) { M.told = 1; M.talk = 0; say('НЕСУ ОСКОЛОК ДОМОЙ!', 8); }
-      if (want === 'shard') { if (!r.ok) say(pick(['ОСКОЛОК! МЕШАЮТ ГОРЫ!', 'НУЖЕН ПРОХОД СКВОЗЬ', 'СОТРИ ЭТИ ГОРЫ!']), 9); else say('ВИЖУ ОСКОЛОК!', 14); }
-      if (want === 'pot') say('ЧЕРНИЛА НАШЛИСЬ!', 20);
+      if (want === 'altar' && !M.told) { M.told = 1; M.talk = 0; say('carry', 8); }
+      if (want === 'shard') { if (!r.ok) say('wall', 9); }
     } else if (want === null) {
       M.told = 0;
       // свежая дорога — приказ
       if (M.goal?.why !== 'road' || M.rp <= 0) { M.rp = 1.2; const rd = G.roads.filter(q => q[2] > M.roadT && dist(q[0], q[1], me.x, me.z) < 24); if (rd.length) { const last = G.roads.filter(q => q[3] === rd[rd.length - 1][3]).pop(); if (last && dist(last[0], last[1], me.x, me.z) > 4) go(last[0], last[1], 'road'); else if (M.goal?.why === 'road') M.roadT = last ? last[2] : G.t; } }
-      if (!M.goal || !M.path) { M.idle -= dt; me.mv = 0; if (M.idle <= 0) { M.idle = 2 + Math.random() * 3; const left = G.w.marks.filter(m => !seen.has(m.kind) && !land.inBlot(m.x, m.z, G.p + .08)).sort((p, q) => dist(p.x, p.z, me.x, me.z) - dist(q.x, q.z, me.x, me.z)); const t = left[Math.min(left.length - 1, Math.random() * 2 | 0)]; if (t) go(t.x, t.z + 5, 'mark'); else { seen.clear(); say(pick(['КУДА ИДТИ ДАЛЬШЕ?', 'НАРИСУЙ НАМ ДОРОГУ!', 'МЫ ЗАБЛУДИЛИСЬ СОВСЕМ']), 9); } } return; }
+      if (!M.goal || !M.path) { M.idle -= dt; me.mv = 0; if (M.idle <= 0) { M.idle = 2 + Math.random() * 3; const left = G.w.marks.filter(m => !seen.has(m.kind) && !land.inBlot(m.x, m.z, G.p + .08)).sort((p, q) => dist(p.x, p.z, me.x, me.z) - dist(q.x, q.z, me.x, me.z)); const t = left[Math.min(left.length - 1, Math.random() * 2 | 0)]; if (t) go(t.x, t.z + 5, 'mark'); else { seen.clear(); say('where', 9); } } return; }
     }
-    if (land.at(me.x, me.z) === WATER && !land.roadAt(me.x, me.z)) say(pick(['МОКРО! НУЖЕН МОСТ!', 'ТОНУ! РИСУЙ МОСТ!']), 14);
+    if (land.at(me.x, me.z) === WATER && !land.roadAt(me.x, me.z)) say('swim', 14);
     if (walk(dt, 1)) {
       const w = M.goal?.why, n = near();
-      if (w === 'mark' && n) { seen.add(n.kind); say(pick([`МЫ ${LANDMARKS[n.kind].where}!`, `Я ${LANDMARKS[n.kind].where}`, `${LANDMARKS[n.kind].name}! КУДА ДАЛЬШЕ?`]), 9); }
-      if (w === 'road') { const last = G.roads[G.roads.length - 1]; M.roadT = last ? last[2] : G.t; say(pick(['ДОРОГА КОНЧИЛАСЬ! ДАЛЬШЕ?', 'ДОШЛИ! КУДА ТЕПЕРЬ?']), 9); }
+      if (w === 'mark' && n) { seen.add(n.kind); say('where', 9); }
+      if (w === 'road') { const last = G.roads[G.roads.length - 1]; M.roadT = last ? last[2] : G.t; say('where', 9); }
       M.goal = null; M.path = null;
     }
   };
@@ -71,15 +68,14 @@ export function cartoBrain(room, me) {
     const r = findPath(land, start.x, start.z, s.x, s.z, coarse(land, (t, rd, k) => land.fall[k] < G.p ? 0 : rd ? .4 : t === MOUNT ? 2.6 : t === WATER ? 1.7 : t === FOREST ? 1.2 : 1), 9000), P = r.path.filter((_, i) => i % 3 === 0 || i === r.path.length - 1).slice(1);
     if (P.length > 1) M.q.push({ tool: 'road', p: P, sid: ++M.sid });
   };
-  M.hear = (p, t) => {
-    const G = S(); let at = null; for (const m of G.w.marks) if (t.includes(LANDMARKS[m.kind].where.split(' ')[1].toUpperCase().slice(0, 4)) || t.includes(LANDMARKS[m.kind].name.toUpperCase().slice(0, 4))) at = { x: m.x, z: m.z };
-    if (at) M.know = at; const guess = at || { x: p.x + (Math.random() - .5) * 9, z: p.z + (Math.random() - .5) * 9 }; const has = (...w) => w.some(q => t.includes(q)); const add = o => { M.q.unshift(o); M.wait = Math.min(M.wait, .7 + Math.random() * .7); };
-    const kind = has('МЕДВ') ? 'bear' : has('ЦАПЛ') ? 'heron' : has('ВОЛК') ? 'wolf' : null;
-    const wall = tool => { const b = G.beasts.filter(q => !kind || q.kind === kind).sort((m, n) => dist(m.x, m.z, p.x, p.z) - dist(n.x, n.z, p.x, p.z))[0]; const an = b ? Math.atan2(b.z - guess.z, b.x - guess.x) : Math.random() * 6.28, q = []; for (let i = -4; i <= 4; i++) { const u = an + i * .36, r = 7.5; q.push([guess.x + Math.cos(u) * r, guess.z + Math.sin(u) * r]); } add({ tool, p: q, sid: ++M.sid }); };
-    if (kind === 'bear' || has('РЕК', 'РЕЧК')) wall('river'); else if (kind === 'heron' || has('ЛЕС')) add({ tool: 'forest', p: [[guess.x - 6, guess.z], [guess.x + 6, guess.z + 1]], sid: ++M.sid }); else if (kind === 'wolf' || has('КОСТ', 'ОГОН')) add({ tool: 'fire', p: [[guess.x, guess.z]] });
-    else if (has('ГОР') && !has('СОТР', 'МЕША')) wall('mount'); else if (has('МОСТ', 'МОКР', 'ТОНУ')) { const a = G.w.altar, d = Math.atan2(a.z - guess.z, a.x - guess.x); add({ tool: 'road', p: [-14, -7, 0, 7, 14].map(k => [guess.x + Math.cos(d) * k, guess.z + Math.sin(d) * k]), sid: ++M.sid }); }
-    else if (has('СОТР', 'МЕША', 'ПРОХ', 'УБЕР')) { const s = G.shards.filter(q => !q.done && !q.by).sort((m, n) => dist(m.x, m.z, p.x, p.z) - dist(n.x, n.z, p.x, p.z))[0]; if (s) add({ tool: 'road', p: [[p.x, p.z], [(p.x + s.x) / 2, (p.z + s.z) / 2], [s.x, s.z]], sid: ++M.sid }); }
-    else if (has('КУДА', 'ДОРОГ', 'ДАЛЬШ', 'ЗАБЛУД', 'ТЕПЕРЬ')) { M.know = at || { x: p.x, z: p.z }; if (!M.q.length) plan(); }
+  M.hear = (p, m) => {
+    const G = S(), at = m.m >= 0 ? G.w.marks[m.m] : null; if (at) M.know = { x: at.x, z: at.z }; const guess = { x: p.x + (Math.random() - .5) * 9, z: p.z + (Math.random() - .5) * 9 }; const add = o => { M.q.unshift(o); M.wait = Math.min(M.wait, .7 + Math.random() * .7); };
+    if (m.b) {
+      const fr = G.w.fear[m.b], b = G.beasts.filter(q => q.kind === m.b).sort((u, v) => dist(u.x, u.z, p.x, p.z) - dist(v.x, v.z, p.x, p.z))[0], an = b ? Math.atan2(b.z - guess.z, b.x - guess.x) : 0;
+      if (fr === 'fire') add({ tool: 'fire', p: [[guess.x, guess.z]] }); else { const q = []; for (let i = -4; i <= 4; i++) { const u = an + i * .36, r = 7.5; q.push([guess.x + Math.cos(u) * r, guess.z + Math.sin(u) * r]); } add({ tool: fr, p: q, sid: ++M.sid }); }
+    } else if (m.t === 'swim') { const a = G.w.altar, d = Math.atan2(a.z - guess.z, a.x - guess.x); add({ tool: 'road', p: [-14, -7, 0, 7, 14].map(k => [guess.x + Math.cos(d) * k, guess.z + Math.sin(d) * k]), sid: ++M.sid }); }
+    else if (m.t === 'wall') { const s = G.shards.filter(q => !q.done && !q.by).sort((u, v) => dist(u.x, u.z, p.x, p.z) - dist(v.x, v.z, p.x, p.z))[0]; if (s) add({ tool: 'road', p: [[p.x, p.z], [(p.x + s.x) / 2, (p.z + s.z) / 2], [s.x, s.z]], sid: ++M.sid }); }
+    else if (m.t === 'where') { M.know = at ? M.know : { x: p.x, z: p.z }; if (!M.q.length) plan(); }
   };
   M.step = dt => {
     const G = S(); M.wait -= dt; if (M.wait > 0) return;

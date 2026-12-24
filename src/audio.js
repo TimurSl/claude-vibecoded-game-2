@@ -1,6 +1,6 @@
 // Звук: живые инструменты и фолей. Музыка дороги и погони идёт в одной сетке, погоня подмешивается по опасности.
-const LEN = { menu: 32 * 3 * 60 / 104, travel: 80, danger: 80 };
-const ONE = 'ui_click ui_open tool deny note_in note_send pick_shard place_shard pick_ink hurt down revive bear heron wolf mount river forest road fire erase step0 step1 step2 wood0 wood1 wade0 wade1 start tick win lose'.split(' ');
+const LEN = { menu: 32 * 3 * 60 / 104, travel: 80, danger: 80, beyond: 80 };
+const ONE = 'ui_click ui_open tool deny crow pick_shard place_shard pick_ink hurt down revive bear heron wolf mount river forest road fire erase step0 step1 step2 wood0 wood1 wade0 wade1 start tick win lose'.split(' ');
 const LOOPS = ['quill_loop', 'wild_loop', 'fire_loop', 'water_loop', 'blot_loop'];
 let ctx, master, mus, sfx, buf = {}, tracks = {}, loops = {}, cur = null, last = {}; const load = k => fetch(`assets/audio/${k}.mp3`).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => { buf[k] = b; }).catch(() => { });
 const get = (k, d) => { try { const v = localStorage.getItem('kartograf.' + k); return v === null ? d : +v; } catch { return d; } };
@@ -11,14 +11,14 @@ export function setVol(k, v) { vol[k] = v; put(k, v); if (ctx) (k === 'mus' ? mu
 export function unlock() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return; ctx = new C(); master = ctx.createDynamicsCompressor(); master.threshold.value = -14; master.ratio.value = 3; master.connect(ctx.destination); mus = ctx.createGain(); sfx = ctx.createGain(); mus.gain.value = vol.mus ** 2; sfx.gain.value = vol.sfx ** 2; mus.connect(master); sfx.connect(master);
-  const want = cur; cur = null; ONE.forEach(load); Promise.all([load('menu'), ...LOOPS.map(load)]).then(() => { if (want) music(want); }); Promise.all([load('travel'), load('danger')]).then(() => { if (cur === 'game' && !tracks.travel) { cur = null; music('game'); } });
+  const want = cur; cur = null; ONE.forEach(load); Promise.all([load('menu'), ...LOOPS.map(load)]).then(() => { if (want) music(want); }); Promise.all(['travel', 'danger', 'beyond'].map(load)).then(() => { if ((cur === 'game' || cur === 'beyond') && !tracks.travel) { const k = cur; cur = null; music(k); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx.state === 'suspended') ctx.resume(); });
 }
 function start(k, v, at) { const b = buf[k]; if (!b) return null; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = true; if (LEN[k]) { const off = b.duration - LEN[k] > .02 ? 1105 / 44100 : 0; s.loopStart = off; s.loopEnd = off + LEN[k]; } g.gain.value = 0; g.gain.setTargetAtTime(v, at, .5); s.connect(g); g.connect(mus); s.start(at, s.loopStart || 0); return { s, g, v }; }
 export function music(k) {
   if (cur === k) return; cur = k; if (!ctx) return; const t = ctx.currentTime; for (const n of Object.keys(tracks)) { const q = tracks[n]; q.g.gain.setTargetAtTime(0, t, .45); q.s.stop(t + 2.6); } tracks = {};
   if (k === 'menu') { const q = start('menu', .95, t + .1); if (q) tracks.menu = q; else if (buf.travel === undefined) cur = k; }
-  if (k === 'game') { const a = start('travel', .85, t + .15), b = start('danger', 0, t + .15); if (a) tracks.travel = a; if (b) tracks.danger = b; }
+  if (k === 'game' || k === 'beyond') { const a = start(k === 'game' ? 'travel' : 'beyond', .85, t + .15), b = start('danger', 0, t + .15); if (a) tracks.travel = a; if (b) tracks.danger = b; }
 }
 export function danger(v) { if (!ctx || !tracks.danger) return; const t = ctx.currentTime; tracks.danger.g.gain.setTargetAtTime(v * .95, t, v > tracks.danger.v ? .35 : 1.4); tracks.danger.v = v; tracks.travel?.g.gain.setTargetAtTime(.85 - v * .4, t, .6); }
 export function duck(sec = 3) { if (!ctx) return; const t = ctx.currentTime; for (const q of Object.values(tracks)) { q.g.gain.cancelScheduledValues(t); q.g.gain.setTargetAtTime(.12, t, .1); } setTimeout(() => { if (tracks.travel) { tracks.travel.g.gain.setTargetAtTime(.85, ctx.currentTime, .8); } if (tracks.menu) tracks.menu.g.gain.setTargetAtTime(.95, ctx.currentTime, .8); }, sec * 1000); }

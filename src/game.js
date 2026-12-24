@@ -1,5 +1,5 @@
 // Состояние партии у игрока: принимает сообщения комнаты, двигает своего героя, ведёт перо картографа.
-import { W, H, WATER, FOREST, MOUNT, TOOLS, BEASTS, LANDMARKS, SPEED, HP, INK_MAX, INK_REGEN, FIRE_LIFE, clamp, dist, rng } from './shared/const.js';
+import { W, H, WATER, FOREST, MOUNT, TOOLS, SPEED, HP, INK_MAX, INK_REGEN, FIRE_LIFE, clamp, dist, rng } from './shared/const.js';
 import { makeWorld } from './shared/land.js';
 import * as A from './audio.js';
 
@@ -12,7 +12,7 @@ export class Game {
 
   begin(m, me) {
     const keep = this.names; this.clear(); this.names = keep; this.me = me; this.role = m.role; this.on = true; this.world = makeWorld(m.seed, m.level); this.L = this.world.land; for (const [t, p] of m.segs) for (let i = 0; i + 3 < p.length; i += 2) this.L.seg(t, p[i], p[i + 1], p[i + 2], p[i + 3]);
-    this.st.world(this.world); for (const [t, p] of m.segs) if (t === 'road') for (let i = 0; i + 3 < p.length; i += 2) this.st.addRoad(p[i], p[i + 1], p[i + 2], p[i + 3]);
+    this.st.setFlip(this.role === 'carto' ? this.world.flip : [0, 0]); this.st.world(this.world); for (const [t, p] of m.segs) if (t === 'road') for (let i = 0; i + 3 < p.length; i += 2) this.st.addRoad(p[i], p[i + 1], p[i + 2], p[i + 3]);
     this.blot = m.p; this.T = m.T; this.t = 0; this.st.uni.uBlot.value = m.p; this.st.uni.uDusk.value = clamp(m.p, 0, 1); this.ink = m.ink; m.fires.forEach(f => this.fires.set(f.id, { ...f })); this.shards = m.shards.map(s => ({ ...s, mx: s.x, mz: s.z })); this.done = this.shards.filter(s => s.done).length; for (const [id, x, z, on] of m.pots) this.pots.set(id, { id, x, z, on: !!on });
     this.world.beasts.forEach((b, i) => this.beasts.set(i, { id: i, kind: b.kind, x: b.x, z: b.z, rx: b.x, rz: b.z, dir: 1, st: 0 }));
     if (this.role === 'walker') { const p = this.heroAt(me, m.x, m.z); p.x = p.rx = m.x; p.z = p.rz = m.z; p.hp = HP; }
@@ -26,7 +26,7 @@ export class Game {
       case 's': this.snap(m); break;
       case 'seg': this.seg(m.s); break;
       case 'fire': this.fires.set(m.id, { id: m.id, x: m.x, z: m.z, t: m.t }); if (this.role !== 'carto') { this.st.stroke('fire', [m.x, m.z, m.x, m.z]); this.st.splat(m.x, m.z, .6, 7); A.play('fire', near2(this, m.x, m.z)); } break;
-      case 'say': this.say(m); break;
+      case 'crow': this.crow(m); break;
       case 'tp': { const h = this.heroes.get(this.me); if (h) { h.x = m.x; h.z = m.z; } break; }
       case 'ev': this.ev(m); break;
     }
@@ -40,31 +40,29 @@ export class Game {
     let box = null; for (let i = 0; i + 3 < p.length; i += 2) { const b = this.L.seg(tool, p[i], p[i + 1], p[i + 2], p[i + 3], this.blot); if (b) box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; }
     if (box) this.st.sheet.refresh(...box); this.st.stroke(tool, p); const n = near2(this, p[0], p[1]); if (n.v > .05 && box) { if (sid !== this.sawSid || Math.random() < .12) A.play(tool, { ...n, gap: .9 }); if (tool === 'mount') this.st.shake = Math.max(this.st.shake, n.v * n.v * 1.3); } this.sawSid = sid; this.quillV = .9 * n.v;
   }
-  say(m) {
-    const h = this.heroes.get(m.id), own = m.id === this.me; if (h) this.ravens.push({ x: h.rx, z: h.rz, y: this.st.sheet.y(h.rx, h.rz), d: this.world.altar.x > h.rx ? 1 : -1, t: 0 });
-    this.ui.note(m); A.play(this.role === 'carto' ? 'note_in' : 'note_send', { v: own || this.role === 'carto' ? .9 : .35 }); if (this.role === 'carto' && /МЕДВ|ЦАПЛ|ВОЛК|СПАС|АЙ|ТОНУ/.test(m.t)) this.dang = Math.max(this.dang, .75);
+  crow(m) {
+    const h = this.heroes.get(m.id); if (h) this.ravens.push({ x: h.rx, z: h.rz, y: this.st.sheet.y(h.rx, h.rz), d: this.world.altar.x > h.rx ? 1 : -1, t: 0 }); if (this.role === 'carto') this.ui.crow(m);
+    A.play('crow', { v: this.role === 'carto' ? .8 : m.id === this.me ? .8 : .25, gap: .3 }); if (this.role === 'carto' && m.b) this.dang = Math.max(this.dang, .75);
   }
   name(id) { return this.names.get(id)?.name || 'Кто-то'; }
   ev(m) {
     const h = m.id !== undefined ? this.heroes.get(m.id) : null, own = m.id === this.me, sh = m.i !== undefined ? this.shards[m.i] : null, U = this.ui;
     switch (m.e) {
-      case 'alert': { const b = this.beastAt(m.b); if (b) { b.bang = 1.3; A.play(m.kind, { ...near2(this, b.x, b.z), gap: .5 }); if (own) U.hint('beast_' + m.kind); } break; }
+      case 'alert': { const b = this.beastAt(m.b); if (b) { b.bang = 1.3; A.play(m.kind, { ...near2(this, b.x, b.z), gap: .5 }); } break; }
       case 'swing': { const b = this.beastAt(m.b); if (b) b.at = 0; break; }
       case 'foil': { const b = this.beastAt(m.b); if (b) this.st.puff(b.rx, b.rz, 1, 3); break; }
       case 'hurt': if (h) { h.inv = 1.8; h.hp = m.hp; const a = m.a; if (own) { this.kx = Math.cos(a) * 26; this.kz = Math.sin(a) * 26; this.st.shake = 2.2; U.flash(); } h.hop = .35; h.hopH = 1.4; A.play('hurt', near2(this, h.x, h.z)); this.st.splat(h.rx, h.rz, .5, 6); } break;
-      case 'down': if (h) { h.down = true; A.play('down', near2(this, h.x, h.z)); } if (own) U.toast('Ты упал. Держись, друзья поднимут!'); else if (this.role === 'walker') U.toast(`${this.name(m.id)} в беде. Встань рядом, чтобы поднять.`); break;
-      case 'up': if (h) { h.down = false; h.hp = m.hp; h.inv = 2.4; if (own) { h.x = h.rx = m.x; h.z = h.rz = m.z; this.st.look.x = m.x; this.st.look.z = m.z; } A.play('revive', near2(this, m.x, m.z)); h.cheer = .9; } if (own && m.far) U.toast('Очнулся у алтаря.'); break;
+      case 'down': if (h) { h.down = true; A.play('down', near2(this, h.x, h.z)); } break;
+      case 'up': if (h) { h.down = false; h.hp = m.hp; h.inv = 2.4; if (own) { h.x = h.rx = m.x; h.z = h.rz = m.z; this.st.look.x = m.x; this.st.look.z = m.z; } A.play('revive', near2(this, m.x, m.z)); h.cheer = .9; } break;
       case 'heal': if (h) { h.hp = m.hp; if (own) A.play('revive', { v: .4, rate: 1.2 }); } break;
-      case 'toss': if (h) { h.hop = .75; h.hopH = 3 + m.d * .7; if (own) { h.x = m.x; h.z = m.z; this.st.shake = 1.6; U.toast('Под ногами выросла гора!'); } else { h.x = m.x; h.z = m.z; } this.st.puff(m.x, m.z, 1.6, 6); } break;
-      case 'take': if (sh) { sh.by = m.id; if (h) h.carry = m.i; A.play('pick_shard', this.role === 'carto' ? { v: .8 } : near2(this, sh.x, sh.z)); U.shards(this); U.toast(this.role === 'carto' ? 'Осколок подобрали! Веди их к алтарю.' : own ? 'Осколок у тебя. Неси к алтарю!' : `${this.name(m.id)} несёт осколок.`); } break;
-      case 'drop': if (sh) { sh.by = null; sh.x = sh.rx = sh.mx = m.x; sh.z = sh.rz = sh.mz = m.z; if (h) h.carry = -1; U.shards(this); if (this.role === 'carto') U.toast('Осколок уронили! Крестик теперь в другом месте.'); } break;
-      case 'place': if (sh) { sh.done = true; sh.by = null; this.done = m.n; if (h) { h.carry = -1; h.cheer = 1.6; } for (const q of this.heroes.values()) q.cheer = Math.max(q.cheer || 0, 1.2); A.play('place_shard'); A.duck(1.6); U.shards(this); this.st.shake = 1; const a = this.world.altar; for (let i = 0; i < 26; i++) this.st.fx.push({ n: 'glow', x: a.x, z: a.z + .5, y: 5, vx: (Math.random() - .5) * 16, vy: 6 + Math.random() * 9, vz: (Math.random() - .5) * 9, t: 0, L: 1.6, s: .3 + Math.random() * .3, g: 7, a: 1, r: 1, gg: .7, b: .3 }); if (m.n < 3) U.toast(`Осколок на месте: ${m.n} из 3. Клякса отступила!`); } break;
-      case 'ink': { const o = this.pots.get(m.id); if (o) { o.on = false; if (this.role !== 'carto') this.st.splat(o.x, o.z, .5, 6); } this.ink = m.ink; A.play('pick_ink', { v: this.role === 'carto' || m.by === this.me ? .9 : .4 }); if (this.role === 'carto') U.toast(`${this.name(m.by)} нашёл чернила для тебя!`); U.pulse('ink'); break; }
+      case 'toss': if (h) { h.hop = .75; h.hopH = 3 + m.d * .7; if (own) { h.x = m.x; h.z = m.z; this.st.shake = 1.6; } else { h.x = m.x; h.z = m.z; } this.st.puff(m.x, m.z, 1.6, 6); } break;
+      case 'take': if (sh) { sh.by = m.id; if (h) h.carry = m.i; A.play('pick_shard', this.role === 'carto' ? { v: .8 } : near2(this, sh.x, sh.z)); U.shards(this); } break;
+      case 'drop': if (sh) { sh.by = null; sh.x = sh.rx = sh.mx = m.x; sh.z = sh.rz = sh.mz = m.z; if (h) h.carry = -1; U.shards(this); } break;
+      case 'place': if (sh) { sh.done = true; sh.by = null; this.done = m.n; if (h) { h.carry = -1; h.cheer = 1.6; } for (const q of this.heroes.values()) q.cheer = Math.max(q.cheer || 0, 1.2); A.play('place_shard'); A.duck(1.6); U.shards(this); this.st.shake = 1; const a = this.world.altar; for (let i = 0; i < 26; i++) this.st.fx.push({ n: 'glow', x: a.x, z: a.z + .5, y: 5, vx: (Math.random() - .5) * 16, vy: 6 + Math.random() * 9, vz: (Math.random() - .5) * 9, t: 0, L: 1.6, s: .3 + Math.random() * .3, g: 7, a: 1, r: 1, gg: .7, b: .3 }); } break;
+      case 'ink': { const o = this.pots.get(m.id); if (o) { o.on = false; if (this.role !== 'carto') this.st.splat(o.x, o.z, .5, 6); } this.ink = m.ink; A.play('pick_ink', { v: this.role === 'carto' || m.by === this.me ? .9 : .4 }); if (this.role === 'carto'); U.pulse('ink'); break; }
       case 'pot': this.pots.set(m.id, { id: m.id, x: m.x, z: m.z, on: true }); break;
       case 'fireout': { const f = this.fires.get(m.id); if (f) { if (this.role !== 'carto') this.st.puff(f.x, f.z, .9, 4); this.fires.delete(m.id); } break; }
       case 'noink': A.play('deny', { gap: .4 }); U.pulse('ink'); this.stopPen(); break;
-      case 'newcarto': U.toast(`Перо берёт ${this.name(m.id)}.`); break;
-      case 'join': U.toast(`${this.name(m.id)} догоняет экспедицию.`); break;
     }
   }
 

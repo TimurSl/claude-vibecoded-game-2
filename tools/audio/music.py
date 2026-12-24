@@ -94,6 +94,21 @@ def danger():
     return M.out(.72, T)
 
 
+def beyond():
+    """Сторона картографа: та же сетка и гармония, что в дороге, но разрежённо — стекло, смычки по тарелке, далёкая арфа."""
+    b = 60 / BPM; T = len(PROG) * 4 * b; M = Mix(T + 6)
+    A = mel('d5:4 r:4 c5:4 e5:4 b4:4 g4:4 a4:6 r:2 a5:4 g5:4 e5:4 d5:4 d5:4 b4:4 a4:6 r:2 f5:4 a5:4 g5:4 e5:4 c+5:4 e5:4 e5:6 r:2')[:26]
+    sing(M, fl, A, 0, 2 * b, .26, 0, .98, .8, False)
+    for i, c in enumerate(PROG):
+        r, *iv = CH[c]; t = i * 4 * b; f = [r + 24 + v for v in iv]
+        M.play(vn, f[2] + 12, t, b * 4.2, .26, .8); M.play(va, f[1], t, b * 4.2, .26, .7); M.play(vc, f[0] - 12, t, b * 4.2, .34, .6)
+        for k, n in ((0, f[0]), (1.5, f[2]), (3, f[1] + 12)): M.play(harp, n, t + k * b, b * 3, .34, .9, .02)
+        if i % 2 == 0: [M.play(gl, n, t + (.5 + k * .75) * b, 2.4, .3, .9, .02) for k, n in enumerate((f[2] + 36, f[0] + 36, f[1] + 36))]
+        if i % 4 == 0: M.put(hit('susCymb1-bow-%d*' % (1 + i // 4 % 4)), t, (-.5, .5)[i // 4 % 2], .8, .16)
+        if i % 8 == 6: M.put(hit('BellTree*'), t, .4, .9, .07)
+    return M.out(.6, T, 1.25)
+
+
 def win():
     b = 60 / 112; M = Mix(10); t = .05
     for n, s, d in ((62, 0, .75), (62, .75, .25), (66, 1, 1), (69, 2, 1), (74, 3, 3), (71, 6, 1), (73, 7, 1), (74, 8, 4)): M.play(hn, n, t + s * b, d * b, .75); M.play(vn, n + 12, t + s * b, d * b, .6)
@@ -113,4 +128,4 @@ def lose():
 if __name__ == '__main__':
     print({k: (v.off, len(v.z), round(float(v.norm), 2)) for k, v in ALL.items()}, [round(n, 1) for n in tim.z])
     os.makedirs(OUT, exist_ok=True)
-    save(OUT + '/menu.mp3', waltz()); save(OUT + '/travel.mp3', travel()); save(OUT + '/danger.mp3', danger()); save(OUT + '/win.mp3', win()); save(OUT + '/lose.mp3', lose())
+    save(OUT + '/menu.mp3', waltz()); save(OUT + '/travel.mp3', travel()); save(OUT + '/beyond.mp3', beyond()); save(OUT + '/danger.mp3', danger()); save(OUT + '/win.mp3', win()); save(OUT + '/lose.mp3', lose())

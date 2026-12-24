@@ -3,7 +3,7 @@
 import json, os, sys, time
 from PIL import Image
 from paint import *
-import nature, heroes, beasts, places, sheets
+import nature, heroes, beasts, places, sheets, beyond
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'img')
 
@@ -71,6 +71,11 @@ def main():
         p = places.blot(i); k = 1; A.add(f'blot{i}', p.rgba(0, out=(int(p.w * k), int(p.h * k))), 70 * k, 70 * k, 3 / 140 / k)
         p = places.puff(i); k = 1.2; A.add(f'puff{i}', p.rgba(1.4, out=(int(p.w * k), int(p.h * k))), 50 * k, 60 * k, 2.4 / 100 / k)
     p = places.quill(); k = 1.35; A.add('quill', p.rgba(3, out=(int(p.w * k), int(p.h * k))), 8 * k, 614 * k, 30 / 620 / k)
+    for i in range(16):
+        p = beyond.sign(i); k = 1.3; A.add(f'sign{i}', p.rgba(0, out=(int(p.w * k), int(p.h * k))), 58 * k, 58 * k, 13 / 116 / k)
+        p = beyond.stele(i); k = 1.25; A.add(f'stele{i}', p.rgba(2.6, out=(int(p.w * k), int(p.h * k))), 75 * k, 199 * k, 7.2 / 210 / k)
+        p = beyond.tag(i); k = 1.15; A.add(f'tag{i}', p.rgba(2.2, out=(int(p.w * k), int(p.h * k))), 65 * k, 65 * k, 3.6 / 130 / k)
+    p = beyond.hand(); k = 1.2; A.add('hand', p.rgba(2.4, out=(int(p.w * k), int(p.h * k))), 8 * k, 594 * k, 29 / 600 / k)
     A.pack(meta)
 
     A = Atlas('heroes')
@@ -98,12 +103,12 @@ def main():
     def web(name, im, q=88):
         Image.fromarray(to8(im)).save(os.path.join(OUT, name + '.webp'), quality=q, method=5); print(name, im.shape, os.path.getsize(os.path.join(OUT, name + '.webp')) // 1024, 'КБ')
     p = sheets.title(); web('title', p.rgba(4, out=(1180, 330)), 92)
-    web('parchment', sheets.parchment().rgba()[..., :3], 84); web('desk', sheets.desk().rgba()[..., :3], 76)
+    web('parchment', sheets.parchment().rgba()[..., :3], 84); web('void', beyond.void().rgba()[..., :3], 80)
     for n, p, k in (('ico_river', sheets.ico_river(), 1.6), ('ico_road', sheets.ico_road(), 1.6), ('ico_erase', sheets.ico_bread(), 1.6), ('panel', sheets.panel(), 1.5), ('btn_red', sheets.button(), 1.3), ('btn_blue', sheets.button('#3f6f80', 203), 1.3), ('btn_ochre', sheets.button('#c9973f', 205), 1.3),
                     ('note0', sheets.note(0), 1.3), ('note1', sheets.note(1), 1.3), ('note2', sheets.note(2), 1.3), ('rose', sheets.rose(), 1.5), ('heart1', places.heart(True), 1.4), ('heart0', places.heart(False), 1.4),
                     ('ico_mount', nature.mountain(9, 350, 265, '#9c8578', peaks=2), .6), ('ico_forest', nature.tree_round(24, nature.GREENS[1], 200, 240, spread=1.08), .75), ('ico_fire', places.fire(2), 1.6), ('inkpot', places.inkpot(), 2.2),
-                    ('shard0', places.shard(0), 1.6), ('shard1', places.shard(1), 1.6), ('shard2', places.shard(2), 1.6), ('raven', places.raven(3), 1.2), ('quill', places.quill(), .8)):
-        web(n, trim(p.rgba(3, out=(int(p.w * k), int(p.h * k))), 0, 0)[0], 90)
+                    ('shard0', places.shard(0), 1.6), ('shard1', places.shard(1), 1.6), ('shard2', places.shard(2), 1.6), ('raven', places.raven(3), 1.2), ('quill', places.quill(), .8), ('gear', beyond.gear(), 1.2), ('carto', beyond.cartographer(), 1.5), *((f'sign{i}', beyond.sign(i), 1.1) for i in range(16))):
+        web(n, trim(p.rgba(0 if n.startswith('sign') else 3, out=(int(p.w * k), int(p.h * k))), 0, 0)[0], 90)
     for n in ('bear', 'heron', 'wolf'):
         R, F = beasts.BEASTS[n](); im = trim(heroes.cutout(R.compose(F[8][1]), 4), 0, 0)[0]; web('beast_' + n, resize_rgba(im, (im.shape[1] // 2, im.shape[0] // 2)), 90)
     g = sheets.ground()          # каналы раскладываем в два RGB-файла: альфа в webp портит данные

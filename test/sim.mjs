@@ -2,11 +2,9 @@
 import assert from 'node:assert/strict';
 import { Room } from '../src/shared/room.js';
 import { makeWorld } from '../src/shared/land.js';
-import { threeWords, W, H } from '../src/shared/const.js';
+import { W, H, FEARS } from '../src/shared/const.js';
 
-assert.equal(threeWords('  медведь у кита спасите  '), 'МЕДВЕДЬ У КИТА');
-assert.equal(threeWords('<b>лес</b>'), 'BЛЕСB');
-for (let s = 1; s <= 60; s++) { const a = makeWorld(s, 1 + s % 5), b = makeWorld(s, 1 + s % 5); assert.deepEqual(a.land.type, b.land.type, 'остров должен быть одинаков у всех'); assert.equal(a.shards.length, 3); assert.ok(a.marks.length >= 5); assert.ok(a.shards.every(q => q.x > 0 && q.x < W && q.z > 0 && q.z < H)); }
+for (let s = 1; s <= 60; s++) { const a = makeWorld(s, 1 + s % 5), b = makeWorld(s, 1 + s % 5); assert.deepEqual(a.land.type, b.land.type, 'остров должен быть одинаков у всех'); assert.equal(a.shards.length, 3); assert.ok(a.flip[0] || a.flip[1], 'лист картографа всегда перевёрнут'); assert.equal(new Set([...a.marks.map(m => m.sign), ...Object.values(a.bsign)]).size, a.marks.length + 3, 'знаки не повторяются'); assert.ok(Object.values(a.fear).every(f => FEARS.includes(f)) && new Set(Object.values(a.fear)).size === 3); assert.ok(a.marks.length >= 5); assert.ok(a.shards.every(q => q.x > 0 && q.x < W && q.z > 0 && q.z < H)); }
 
 let wins = 0, secs = 0; const N = 12;
 for (let s = 1; s <= N; s++) {

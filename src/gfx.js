@@ -24,7 +24,7 @@ export const textures = tex;
 // общие юниформы: одна земля, одно время, одна Клякса на всех
 export function makeUniforms() {
   return {
-    uTime: { value: 0 }, uBlot: { value: 0 }, uDusk: { value: 0 }, uVeil: { value: 1 }, uView: { value: VIEW }, uEye: { value: new T.Vector3(W / 2, 0, H / 2) }, uUp: { value: new T.Vector3(0, 1, 0) }, uMap: { value: 0 },
+    uTime: { value: 0 }, uBlot: { value: 0 }, uDusk: { value: 0 }, uVeil: { value: 1 }, uView: { value: VIEW }, uEye: { value: new T.Vector3(W / 2, 0, H / 2) }, uUp: { value: new T.Vector3(0, 1, 0) }, uMap: { value: 0 }, uFlip: { value: new T.Vector2() },
     uFires: { value: Array.from({ length: 8 }, () => new T.Vector4(-999, -999, 0, 0)) },
     tNature: { value: tex.nature }, tPlaces: { value: tex.places }, tHeroes: { value: tex.heroes }, tBeasts: { value: tex.beasts }, tG1: { value: tex.g1 }, tG2: { value: tex.g2 }, tPar: { value: tex.par }, tGrid: { value: null }, tAux: { value: null },
   };
@@ -149,10 +149,11 @@ export function makeGround(uni) {
 export const PAR = { w: 1680, h: 1160, m: 84, u: 6.3 };   // лист в пикселях и пикселей на шаг
 const MV = /* glsl */`precision highp float; uniform mat4 projectionMatrix, viewMatrix; in vec3 position; out vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;
 const MF = COMMON + /* glsl */`
-uniform sampler2D tPar; in vec2 vP; out vec4 o; float line(float v, float c, float w) { return 1. - smoothstep(0., max(w, fwidth(v) * 1.5), abs(v - c)); }
+uniform sampler2D tPar; uniform vec2 uFlip; in vec2 vP; out vec4 o; float line(float v, float c, float w) { return 1. - smoothstep(0., max(w, fwidth(v) * 1.5), abs(v - c)); }
 void main() {
   vec2 p = vP; vec2 uv = (p * ${PAR.u.toFixed(2)} + ${PAR.m}.) / vec2(${PAR.w}., ${PAR.h}.); vec3 c = texture(tPar, uv).rgb;
   if (p.x > 0. && p.y > 0. && p.x < ${W}. && p.y < ${H}.) {
+    p = mix(p, vec2(${W}., ${H}.) - p, uFlip);          // по ту сторону листа всё наоборот
     vec3 a = texture(tG1, p / 70.).rgb, b = texture(tG2, p / 80.).rgb, f = texture(tG1, p / 19.).rgb; vec2 wp = p + (vec2(b.g, a.r) - .5) * 3.4 + (vec2(f.r, texture(tG1, p.yx / 19.).r) - .5) * 1.5; vec4 g = texture(tGrid, clamp(wp / vec2(${W}., ${H}.), .001, .999)); vec3 par = c;
     c *= mix(vec3(1.), vec3(.93, .95, .78), .55 * smoothstep(.35, .7, a.r)); c *= 1. - (b.r - .42) * .16;
     c = mix(c, c * vec3(.72, .80, .58), smoothstep(.2, .6, g.b) * .75); c = mix(c, c * vec3(.80, .74, .70), smoothstep(.2, .6, g.g) * .8);
@@ -198,7 +199,7 @@ export class Sheet {
     const L2 = (x, z) => L.type[clamp(z | 0, 0, H - 1) * W + clamp(x | 0, 0, W - 1)];
     const set = (o, to) => { if (o.to !== to) { o.to = to; if (now) o.g = to; else { o.d = Math.random() * .25; this.grow.add(o); } } };
     near(this.trees, o => { const k = clamp(o.z | 0, 0, H - 1) * W + clamp(o.x | 0, 0, W - 1); set(o, L.type[k] === FOREST && !L.road[k] && !(L.road[k + 1] || L.road[k - 1]) ? 1 : 0); }, 1);
-    near(this.mounts, o => { let n = 0; for (let a = 0; a < 8; a++) if (L2(o.x + Math.cos(a * .785) * 2.7, o.z + Math.sin(a * .785) * 2.7) === MOUNT) n++; const on = L2(o.x, o.z) === MOUNT && n >= 3; if (on) { let m = 0; for (let a = 0; a < 8; a++) if (L2(o.x + Math.cos(a * .785) * 5.4, o.z + Math.sin(a * .785) * 5.4) === MOUNT) m++; o.s = .42 + n * .025 + m * .062 + o.r * .1; o.k = 'mount' + (m >= 5 ? [0, 1, 2, 4][o.r * 4 | 0] : m >= 2 ? [3, 0, 5, 1][o.r * 4 | 0] : [5, 3][o.r * 2 | 0]); } set(o, on ? 1 : 0); }, 6);
+    near(this.mounts, o => { let n = 0; for (let a = 0; a < 8; a++) if (L2(o.x + Math.cos(a * .785) * 2.7, o.z + Math.sin(a * .785) * 2.7) === MOUNT) n++; const on = L2(o.x, o.z) === MOUNT && n >= 2; if (on) { let m = 0; for (let a = 0; a < 8; a++) if (L2(o.x + Math.cos(a * .785) * 5.4, o.z + Math.sin(a * .785) * 5.4) === MOUNT) m++; o.s = .42 + n * .025 + m * .062 + o.r * .1; o.k = 'mount' + (m >= 5 ? [0, 1, 2, 4][o.r * 4 | 0] : m >= 2 ? [3, 0, 5, 1][o.r * 4 | 0] : [5, 3][o.r * 2 | 0]); } set(o, on ? 1 : 0); }, 6);
     near(this.props, o => { const t = L2(o.x, o.z), rd = L.roadAt(o.x, o.z); let k = null; if (!rd) { if (t === MEADOW) { let w = 0; for (let a = 0; a < 6; a++) if (L2(o.x + Math.cos(a) * 2.6, o.z + Math.sin(a) * 2.6) === WATER) w++; k = w > 0 && o.r < .8 ? 'prop' + (8 + (o.q * 2 | 0)) : o.r < .5 ? 'prop' + [0, 1, 2, 0, 3, 4, 5, 2][o.q * 8 | 0] : o.r < .55 ? 'prop' + (6 + (o.q * 2 | 0)) : null; } else if (t === FOREST) k = o.r < .3 ? 'prop' + (12 + (o.q * 2 | 0)) : o.r < .44 ? 'prop' + (10 + (o.q * 2 | 0)) : null; } if (k) { if (o.k !== k && o.g > 0 && !now) o.g = .01; o.k = k; } set(o, k ? 1 : 0); }, 3);
   }
   update(dt) {

@@ -36,7 +36,7 @@ wss.on('connection', ws => {
     const now = Date.now(); budget = Math.min(140, budget + (now - last) * .07); last = now; if (--budget < 0) return;          // от спама
     let m; try { m = JSON.parse(d); } catch { return; } if (!m || typeof m !== 'object') return;
     if (m.k === 'create' && !room && rooms.size < 500) { const c = newCode(); room = new Room(c, send); rooms.set(c, room); send(id, { k: 'hi', id, code: c }); room.join(id, m.name, m.hero); }
-    else if (m.k === 'join' && !room) { const c = String(m.code || '').toUpperCase().trim(), r = rooms.get(c); if (!r) { send(id, { k: 'no', why: 'Такой комнаты нет. Проверь код.' }); return; } send(id, { k: 'hi', id, code: c }); if (r.join(id, m.name, m.hero)) room = r; else send(id, { k: 'no', why: 'В экспедиции уже пятеро, мест нет.' }); }
+    else if (m.k === 'join' && !room) { const c = String(m.code || '').toUpperCase().trim(), r = rooms.get(c); if (!r) { send(id, { k: 'no', why: 'Комната не найдена' }); return; } send(id, { k: 'hi', id, code: c }); if (r.join(id, m.name, m.hero)) room = r; else send(id, { k: 'no', why: 'Комната заполнена' }); }
     else if (room) room.msg(id, m);
   });
   ws.on('close', () => { socks.delete(id); if (room) { room.leave(id); if (room.empty) room.goneAt = Date.now(); } });
